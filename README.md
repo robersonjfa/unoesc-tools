@@ -28,6 +28,13 @@ Ou só as dependências:
 pip install -r requirements.txt
 ```
 
+Para rodar os testes (sem rede nem credencial — ver `tests/`):
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
 ---
 
 ## Autenticação

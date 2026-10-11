@@ -7,12 +7,10 @@ formatados para impressão ou revisão offline.
 """
 from __future__ import annotations
 
-import io
 import json
 import os
 import re
 import tempfile
-import urllib.parse
 from html import unescape
 
 from bs4 import BeautifulSoup, NavigableString

@@ -544,6 +544,11 @@ def create_section(
         },
         allow_redirects=True,
     )
+    # Com o modo de edição ligado, o Moodle troca o <a> de cada seção por itens
+    # de menu ("Ver", "Link permanente") sem o nome da seção — isso faz
+    # list_sections() não encontrar nada e a comparação abaixo falhar mesmo
+    # quando a seção foi criada com sucesso. Desliga antes de comparar.
+    _set_editing_mode(session, course_id, ligar=False, dry_run=False)
     depois = list_sections(session, course_id)
     ids_antes = {s["section_id"] for s in antes}
     novas = [s for s in depois if s["section_id"] not in ids_antes]
@@ -552,7 +557,6 @@ def create_section(
         if len(depois) > len(antes):
             novas = depois[len(antes):]
         else:
-            _set_editing_mode(session, course_id, ligar=False, dry_run=False)
             return {
                 "success": False,
                 "dry_run": False,
@@ -564,7 +568,6 @@ def create_section(
 
     nova = novas[-1]
     ren = update_section(session, nova["section_id"], nome=nome, dry_run=False)
-    _set_editing_mode(session, course_id, ligar=False, dry_run=False)
     return {
         "success": bool(ren.get("success")),
         "dry_run": False,

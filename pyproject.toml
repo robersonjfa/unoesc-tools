@@ -17,6 +17,9 @@ dependencies = [
     "fpdf2>=2.7.0",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
 [project.urls]
 Homepage = "https://github.com/robersonjfa/unoesc-tools"
 

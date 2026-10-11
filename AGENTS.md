@@ -67,6 +67,20 @@ autentica de novo sozinha.
 3. Em escrita: `dry_run=True`, mostre a prévia, só depois execute.
 4. Não crie turma, aluno, mensagem ou nota de teste em ambiente real.
 
+## Testes automatizados (`tests/`)
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+Não usam rede nem credencial — testam contra uma sessão falsa (`FakeMoodleSession`
+em `tests/test_moodle_sections.py`) que simula o HTML real do Moodle, incluindo
+casos de borda já encontrados em produção (ex.: o modo de edição do curso troca
+o `<a>` de cada seção por itens de menu, sem o nome — isso já quebrou
+`create_section()` uma vez). Ao corrigir um bug de parsing/escrita, adicione o
+teste de regressão correspondente nesse estilo em vez de só corrigir e seguir.
+
 ## Erros comuns
 
 | Sintoma | Causa provável |

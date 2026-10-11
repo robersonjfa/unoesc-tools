@@ -80,14 +80,14 @@ resultado = unoesc.post_diary_grades(
     cod_tipo_nota=COD_TIPO_NOTA,
 )
 
-print(f"\nResultado final:")
+print("\nResultado final:")
 print(f"  Total:            {resultado['total']}")
 print(f"  Sucesso:          {resultado['success']}")
 print(f"  Falha:            {resultado['falha']}")
 print(f"  Não encontrados:  {len(resultado['nao_encontrados'])}")
 
 if resultado["nao_encontrados"]:
-    print(f"\nAlunos não encontrados no diário:")
+    print("\nAlunos não encontrados no diário:")
     for nome in resultado["nao_encontrados"]:
         print(f"  - {nome}")
 
