@@ -1,8 +1,8 @@
 """
-Funções para o Portal de Ensino UNOESC (acad.unoesc.edu.br).
+UNOESC teaching portal (acad.unoesc.edu.br).
 
-Cobre: disciplinas, diário de classe, plano de ensino, notas,
-listas de presença, ocorrências, mensagens, horários.
+Covers disciplines, the class diary, the teaching plan, grades,
+attendance lists, occurrences, messages, and the timetable.
 """
 import os
 import re
@@ -54,7 +54,7 @@ def _post(session, module, data):
     return session.post(f"{BASE_URL}{path}", data=data, allow_redirects=True)
 
 def _table(soup, index=0):
-    """Converte tabela HTML em lista de dicts. Usa <th> como chaves."""
+    """Turn an HTML table into a list of dicts, using ``<th>`` as keys."""
     tables = soup.find_all("table")
     if not tables or index >= len(tables):
         return []
@@ -72,14 +72,14 @@ def _table(soup, index=0):
 
 @deprecated_params(ano_periodo="year_period")
 def list_disciplines(session: Session, year_period: str | None = None) -> list[dict]:
-    """Lista disciplinas do professor com acesso ao Moodle.
+    """List the teacher's disciplines that have a Moodle link.
 
     Args:
-        ano_periodo: ex. "2026/1". None = período atual.
+        year_period: for example ``"2026/1"``. None uses the current period.
 
     Returns:
-        list[dict]: [{codigo, nome, dof}, ...]
-          - dof: identificador usado para abrir o curso no Moodle
+        list[dict]: ``[{code, name, dof}, ...]``.
+        ``dof`` is the offering id used to open the Moodle course.
     """
     params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "online_class", params)
@@ -101,10 +101,10 @@ def list_disciplines(session: Session, year_period: str | None = None) -> list[d
 
 @deprecated_params(termo="query")
 def find_discipline(session: Session, query: str) -> dict | None:
-    """Busca disciplina por código ou nome parcial (case-insensitive).
+    """Find a discipline by a case-insensitive substring of its code or name.
 
     Returns:
-        dict com {codigo, nome, dof} ou None se não encontrado.
+        ``{code, name, dof}`` or None.
     """
     query = query.lower()
     for d in list_disciplines(session):
@@ -116,16 +116,16 @@ def find_discipline(session: Session, query: str) -> dict | None:
 # ── Diário de Classe ──────────────────────────────────────────────────────────
 
 def list_class_diaries(session: Session, year_period: str | None = None) -> list[dict]:
-    """Lista diários de classe do professor no período.
+    """List the teacher's class diaries for a period.
 
     Args:
-        ano_periodo: ex. ``"2026/1"``. None = período selecionado no portal.
+        year_period: for example ``"2026/1"``. None uses the period selected
+            in the portal.
 
     Returns:
-        list[dict]: [{dof, nome, codigo, fase, turma, estudantes, pcd, bloqueado}]
-          - dof:        identificador da oferta (abre encontros/presenças)
-          - bloqueado:  True quando o plano de ensino não está deferido
-                        (sem link para o diário)
+        list[dict]: ``[{dof, name, code, phase, class_group, student_count, pcd, locked}]``.
+        ``dof`` opens meetings and attendance. ``locked`` is True when the
+        teaching plan is not approved and the diary has no link.
     """
     data = {"submit": "Consultar"}
     if year_period:
@@ -172,10 +172,10 @@ def list_class_diaries(session: Session, year_period: str | None = None) -> list
 
 
 def open_class_diary(session: Session, dof: str) -> str:
-    """Retorna HTML bruto do quadro de encontros do diário.
+    """Return the raw HTML of the diary meeting board.
 
     Args:
-        dof: código DOF da disciplina ofertada.
+        dof: offering id of the discipline.
     """
     resp = session.get(
         f"{BASE_URL}{MODULES['diary_meetings']}",
@@ -185,17 +185,17 @@ def open_class_diary(session: Session, dof: str) -> str:
 
 
 def list_meetings(session: Session, dof: str) -> list[dict]:
-    """Lista os encontros (aulas) do quadro do diário de classe.
+    """List meetings on the class-diary board.
 
     Args:
-        dof: código DOF da disciplina (campo ``dof`` de ``list_class_diaries`` /
-             ``list_disciplines``).
+        dof: offering id (``dof`` from ``list_class_diaries`` or
+            ``list_disciplines``).
 
     Returns:
-        list[dict]: [{aula, titulo, data, matriculados, presencial, pode_remover}]
-          - aula:         ID usado em ``get_meeting_attendance`` / salvar faltas
-          - presencial:   True/False/None
-          - pode_remover: se o portal exibe "Remover Encontro"
+        list[dict]: ``[{meeting_id, title, data, enrolled, in_person, can_remove}]``.
+        ``meeting_id`` is what ``get_meeting_attendance`` and the absence
+        writers take. ``in_person`` is True, False, or None.
+        ``can_remove`` is True when the portal shows "Remover Encontro".
     """
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/diarioClasseAulasQuadro.jspa",
@@ -227,10 +227,10 @@ def list_meetings(session: Session, dof: str) -> list[dict]:
 
 
 def add_meeting(session: Session, dof: str) -> dict:
-    """Adiciona um encontro ao quadro do diário (mesma ação do botão do portal).
+    """Add a meeting to the diary board (same action as the portal button).
 
     Returns:
-        dict com {sucesso, status_code, encontros}
+        ``{success, status_code, meetings}``.
     """
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/diarioClasseAulasQuadro.jspa",
@@ -245,13 +245,13 @@ def add_meeting(session: Session, dof: str) -> dict:
 
 @deprecated_params(aula="meeting_id")
 def remove_meeting(session: Session, meeting_id: str, dof: str | None = None) -> dict:
-    """Remove um encontro do quadro.
+    """Remove a meeting from the board.
 
-    Falha se houver QR Code de presença em aberto.
+    Fails when an attendance QR code is still open.
 
     Args:
-        aula: ID do encontro.
-        dof:  opcional; se informado, devolve a lista atualizada de encontros.
+        meeting_id: meeting id.
+        dof: when set, the result also includes the updated meeting list.
     """
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/diarioClasseAulasQuadro.jspa",
@@ -268,9 +268,9 @@ def remove_meeting(session: Session, meeting_id: str, dof: str | None = None) ->
 
 @deprecated_params(aula="meeting_id", presencial="in_person")
 def set_meeting_in_person(session: Session, meeting_id: str, in_person: bool) -> dict:
-    """Marca o encontro como presencial (S) ou não presencial (N).
+    """Mark a meeting as in person (S) or not (N).
 
-    Em EAD, encontros não presenciais ocultam o quadro de faltas.
+    On EAD offerings, a meeting that is not in person hides the absence grid.
     """
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/diarioClassePresencasTipo.jspa",
@@ -284,7 +284,7 @@ def set_meeting_in_person(session: Session, meeting_id: str, in_person: bool) ->
 
 
 def _parse_attendance_html(html: str) -> dict:
-    """Extrai metadados e alunos da página Conteúdo/Faltas."""
+    """Read metadata and students from the content/absence page."""
     soup = _soup(html)
     if "Diário de Classe publicado" in html:
         h2 = soup.find("h2")
@@ -357,16 +357,15 @@ def _parse_attendance_html(html: str) -> dict:
 
 
 def get_meeting_attendance(session: Session, meeting_id: str) -> dict:
-    """Lê conteúdo e lançamento de faltas de um encontro.
+    """Read the content and absence entries of one meeting.
 
     Args:
-        aula: ID do encontro (campo ``aula`` de ``list_meetings``).
+        meeting_id: meeting id (``meeting_id`` from ``list_meetings``).
 
     Returns:
-        dict com disciplina, datas, conteúdo, observações e lista de alunos
-        ``[{ra, nome, faltas, total_faltas, situacao, ...}]``.
-
-        Se o diário estiver publicado, ``publicado=True`` e ``alunos=[]``.
+        Discipline, dates, content, notes, and
+        ``students`` as ``[{ra, name, absences, total_absences, status, ...}]``.
+        When the diary is published, ``published`` is True and ``students`` is empty.
     """
     resp = session.get(
         f"{BASE_URL}/portal/modules/prof/diarioClassePresencas.jspa",
@@ -390,23 +389,23 @@ def save_meeting_attendance(
     lesson_count: str | int | None = None,
     dry_run: bool = True,
 ) -> dict:
-    """Salva conteúdo e/ou faltas de um encontro.
+    """Save content and/or absences for one meeting.
 
-    O portal grava o formulário inteiro: valores omitidos são reenviados
-    como estão hoje na tela.
+    The portal stores the whole form: omitted values are sent back as they
+    are on the page now.
 
     Args:
-        aula:          ID do encontro.
-        faltas:        ``{RA: n_faltas}`` neste encontro (0 = presente).
-                       RAs omitidos mantêm o valor atual.
-        conteudo:      texto do conteúdo ministrado (até 4000 chars).
-        observacoes:   observações do encontro.
-        data_inicial / data_final: ``dd/mm/yyyy``.
-        qtd_aulas:     quantidade de aulas do encontro (limite de faltas).
-        dry_run:       se True, monta o payload e não envia.
+        meeting_id: meeting id.
+        absences: ``{RA: n}`` for this meeting (0 means present).
+            RAs left out keep the current value.
+        content: lesson content, up to 4000 characters.
+        notes: meeting notes.
+        start_date / end_date: ``dd/mm/yyyy``.
+        lesson_count: how many lessons this meeting covers (absence cap).
+        dry_run: when True (the default), build the payload and do not send it.
 
     Returns:
-        dict com {sucesso, status_code, publicado, alterados, dry_run, ...}
+        ``{success, status_code, published, changed, dry_run, ...}``.
     """
     current = get_meeting_attendance(session, meeting_id)
     if current.get("published"):
@@ -523,23 +522,23 @@ def post_absences(
     dry_run: bool = True,
     **kwargs,
 ) -> dict:
-    """Atalho amigável para lançar faltas em um encontro.
+    """Shortcut for posting absences on one meeting.
 
     Args:
-        aula:         ID do encontro.
-        faltosos:     ``{RA: n_faltas}`` ou lista de RAs (1 falta cada).
-        presentes:    RAs marcados com 0 falta.
-        zerar_demais: se True, quem não estiver em ``faltosos`` recebe 0.
-        dry_run:      não envia; só simula.
-        **kwargs:     repassados a ``save_meeting_attendance``
-                      (conteudo, observacoes, datas, ...).
+        meeting_id: meeting id.
+        absentees: ``{RA: n}`` or a list of RAs (one absence each).
+        present: RAs marked with zero absences.
+        clear_others: when True, everyone not in ``absentees`` gets 0.
+        dry_run: when True (the default), do not send; only describe it.
+        **kwargs: forwarded to ``save_meeting_attendance``
+            (``content``, ``notes``, dates, ...).
 
     Examples:
-        # Só marca faltosos; demais ficam como estão
-        post_absences(s, aula, {"412507": 2, "414049": 1})
+        # Mark only these absences; everyone else stays as they are
+        post_absences(s, meeting_id, {"412507": 2, "414049": 1})
 
-        # Todo mundo presente, exceto esses
-        post_absences(s, aula, faltosos=["412507"], zerar_demais=True)
+        # Everyone present except these
+        post_absences(s, meeting_id, absentees=["412507"], clear_others=True)
     """
     mapping: dict[str, int] = {}
     if isinstance(absentees, dict):
@@ -571,13 +570,13 @@ def post_absences(
 # ── Plano de Ensino ───────────────────────────────────────────────────────────
 
 def list_teaching_plans(session: Session, year_period: str | None = None) -> list[dict]:
-    """Lista planos de ensino do professor no período.
+    """List the teacher's teaching plans for a period.
 
     Args:
-        ano_periodo: ex. ``"2026/2"``. None = período atual do portal.
+        year_period: for example ``"2026/2"``. None uses the portal's current period.
 
     Returns:
-        list[dict]: [{dof, codigo, nome, fase, turma, situacao, observacao}]
+        list[dict]: ``[{dof, code, name, phase, class_group, status, note}]``.
     """
     data = {"submit": "Consultar"}
     if year_period:
@@ -617,7 +616,7 @@ def _plan_field(soup, name: str) -> str:
 
 
 def _parse_schedule_date(day: str) -> dict:
-    """Extrai datas/horários de strings do cronograma do plano."""
+    """Parse dates and times out of a plan-schedule cell."""
     day = (day or "").strip()
     out = {
         "day_raw": day,
@@ -656,13 +655,14 @@ def _parse_schedule_date(day: str) -> dict:
 
 
 def list_plan_schedule(session: Session, dof: str) -> list[dict]:
-    """Lista o cronograma (encontros) do plano de ensino.
+    """List the teaching-plan schedule (meetings).
 
-    Fonte: ``editPlanoEnsinoCronograma.jspa?action=getCronograma`` (somente leitura).
+    Source: ``editPlanoEnsinoCronograma.jspa?action=getCronograma`` (read only).
 
     Returns:
-        list[dict]: [{ordem, dia, dia_semana, tipo, conteudo, atividade,
-                      data_inicio, data_fim, hora_inicio, hora_fim, autoestudo}]
+        list[dict]: ``[{order, day, weekday, kind, content, activity,
+        start_date, end_date, start_time, end_time, self_study}]``.
+        ``kind`` and ``day`` keep the text the portal shows.
     """
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/editPlanoEnsinoCronograma.jspa",
@@ -696,10 +696,10 @@ def list_plan_schedule(session: Session, dof: str) -> list[dict]:
 
 
 def list_plan_units(session: Session, dof: str) -> list[dict]:
-    """Lista unidades de ensino do plano.
+    """List the teaching units on the plan.
 
     Returns:
-        list[dict]: [{ordem, nome, descricao}]
+        list[dict]: ``[{order, name, description}]``.
     """
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/planoEnsinoUnidadeEnsinoList.jspa",
@@ -723,11 +723,11 @@ def list_plan_units(session: Session, dof: str) -> list[dict]:
 
 
 def list_plan_bibliographies(session: Session, dof: str) -> list[dict]:
-    """Lista bibliografias (básica/complementar) do plano.
+    """List the plan's basic and complementary bibliography.
 
     Returns:
-        list[dict]: [{referencia, tipo}]
-          - tipo: ``"Básica"`` ou ``"Complementar"``
+        list[dict]: ``[{reference, kind}]``.
+        ``kind`` is the portal label, ``"Básica"`` or ``"Complementar"``.
     """
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/editPlanoEnsinoBibliografia.jspa",
@@ -752,10 +752,10 @@ def list_plan_bibliographies(session: Session, dof: str) -> list[dict]:
 
 
 def list_plan_assessments(session: Session, dof: str) -> list[dict]:
-    """Lista avaliações cadastradas no plano de ensino (A1/A2 etc.).
+    """List assessments registered on the teaching plan (A1, A2, and so on).
 
     Returns:
-        list[dict]: [{tipo, nome, peso, descritivo, data_inicial, data_final}]
+        list[dict]: ``[{kind, name, weight, details, start_date, end_date}]``.
     """
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/editPlanoEnsinoAvaliacao.jspa",
@@ -782,18 +782,17 @@ def list_plan_assessments(session: Session, dof: str) -> list[dict]:
 
 
 def get_teaching_plan(session: Session, dof: str) -> dict:
-    """Lê o plano de ensino completo de uma oferta (somente leitura).
+    """Read a full teaching plan for one offering. Does not write.
 
-    Inclui textos principais, unidades, cronograma, bibliografias e avaliações.
+    Includes the main texts, units, schedule, bibliographies, and assessments.
 
     Args:
-        dof: código DOF da disciplina ofertada.
+        dof: offering id.
 
     Returns:
-        dict com chaves:
-          dof, disciplina, objetivo_geral, justificativa, metodologia,
-          avaliacao, unidades_texto, unidades, cronograma, bibliografias,
-          avaliacoes
+        ``dof``, ``discipline``, ``general_objective``, ``rationale``,
+        ``methodology``, ``assessment``, ``units_text``, ``units``,
+        ``schedule``, ``bibliographies``, ``assessments``.
     """
     resp = session.get(
         f"{BASE_URL}/portal/modules/prof/editPlanoEnsino.jspa",
@@ -827,19 +826,19 @@ def get_teaching_plan(session: Session, dof: str) -> dict:
 
 @deprecated_params(incluir_atividades="include_activities")
 def analyze_plan_trail(session: Session, dof: str, *, include_activities: bool = False) -> dict:
-    """Compara (somente leitura) o plano de ensino com a trilha atual no Moodle.
+    """Compare the teaching plan with the current Moodle trail. Read only.
 
-    Não cria nem altera seções/atividades. Usa o plano como fonte e a estrutura
-    do curso Moodle como espelho atual.
+    Does not create or change sections or activities. The plan is the source;
+    the Moodle course structure is the current mirror.
 
     Args:
-        dof: código DOF.
-        incluir_atividades: se True, lista atividades de cada seção Moodle
-            (mais lento).
+        dof: offering id.
+        include_activities: when True, also list activities in each Moodle
+            section (slower).
 
     Returns:
-        dict com ``plano``, ``trilha`` (estrutura Moodle) e ``resumo``
-        (contagens e padrões detectados).
+        ``plan``, ``trail`` (Moodle structure), and ``summary`` (counts and
+        the detected pattern).
     """
     from . import moodle as moodle_mod
 
@@ -882,7 +881,7 @@ def _detect_plan_pattern(
     pattern: str | None = None,
     trail: dict | None = None,
 ) -> str:
-    """Resolve o template da trilha: ead_semanas | presencial_aulas."""
+    """Pick the trail template: ``ead_weeks`` or ``in_person_lessons``."""
     if pattern in ("ead_weeks", "in_person_lessons"):
         return pattern
     if trail and trail.get("pattern") in ("ead_weeks", "in_person_lessons"):
@@ -902,10 +901,10 @@ def _detect_plan_pattern(
 
 
 def _infer_weeks_per_unit(trail: dict | None, n_unidades: int) -> tuple[list[int], list[list[str]]] | tuple[None, None]:
-    """Infere semanas por unidade e nomes das seções já existentes.
+    """Infer weeks per unit and the names of sections that already exist.
 
     Returns:
-        (contagens, nomes_por_unidade) ou (None, None).
+        ``(counts, names_per_unit)`` or ``(None, None)``.
     """
     if not trail or n_unidades <= 0:
         return None, None
@@ -940,7 +939,7 @@ def _infer_weeks_per_unit(trail: dict | None, n_unidades: int) -> tuple[list[int
 
 
 def _existing_lesson_format(trail: dict | None) -> str:
-    """Retorna 'numerada' se o curso usa 'Aula N - data', senão 'simples'."""
+    """Return ``numbered`` when the course uses ``Aula N - date``, else ``plain``."""
     if not trail:
         return "plain"
     for s in trail.get("sections") or []:
@@ -950,7 +949,7 @@ def _existing_lesson_format(trail: dict | None) -> str:
 
 
 def _guess_activity_type(text: str) -> str | None:
-    """Sugere tipo Moodle a partir do texto do plano. None = sem sugestão clara."""
+    """Guess a Moodle module from plan text. None means no clear guess."""
     t = (text or "").lower()
     if not t.strip():
         return None
@@ -975,18 +974,20 @@ def plan_sections_from_plan(
     weeks_per_unit: list[int] | None = None,
     trail: dict | None = None,
 ) -> list[dict]:
-    """Monta a lista desejada de seções Moodle a partir do plano (sem HTTP).
+    """Build the desired Moodle sections from a plan. No HTTP.
 
     Args:
-        plano: retorno de ``get_teaching_plan``.
-        padrao: ``ead_semanas`` | ``presencial_aulas`` | None (auto).
-        semanas_por_unidade: obrigatório no EAD se a trilha atual não permitir
-            inferir (ex. ``[2, 3]`` = 2 semanas na U1 e 3 na U2).
-        trilha: estrutura atual (``obter_estrutura_curso``) para inferir formato.
+        plan_doc: return value of ``get_teaching_plan``.
+        pattern: ``ead_weeks``, ``in_person_lessons``, or None (auto).
+        weeks_per_unit: required for EAD when the current trail cannot be
+            inferred (for example ``[2, 3]`` is 2 weeks in U1 and 3 in U2).
+        trail: current structure from ``get_course_structure``, used to infer
+            the title format.
 
     Returns:
-        list[dict]: [{nome, papel, data, unidade_ordem, semana_rotulo,
-                      fonte, conteudo, atividade, ordem_cronograma}]
+        list[dict]: ``[{name, role, data, unit_order, week_label, source,
+        content, activity, schedule_order}]``. Section titles stay in the
+        language of the plan.
     """
     pattern = _detect_plan_pattern(plan_doc, pattern=pattern, trail=trail)
     sections: list[dict] = []
@@ -1129,12 +1130,12 @@ def plan_activities_from_plan(
     *,
     pattern: str | None = None,
 ) -> list[dict]:
-    """Sugere atividades Moodle a partir do plano e das seções planejadas.
+    """Suggest Moodle activities from the plan and the planned sections.
 
-    Não inclui LTI. Tipos: assign, quiz, hsuforum, folder, url.
+    LTI is not included. Kinds: assign, quiz, hsuforum, folder, url.
 
     Returns:
-        list[dict]: [{secao_nome, tipo, nome, intro, fonte, ordem_cronograma}]
+        list[dict]: ``[{section_name, kind, name, intro, source, schedule_order}]``.
     """
     pattern = pattern or _detect_plan_pattern(plan_doc)
     atividades: list[dict] = []
@@ -1230,7 +1231,7 @@ def plan_activities_from_plan(
 
 
 def _match_planned_section(wanted: dict, existing: list[dict]) -> dict | None:
-    """Encontra seção Moodle correspondente à planejada."""
+    """Find the Moodle section that matches a planned one."""
     nome_d = (wanted.get("name") or "").strip().lower()
     data_d = wanted.get("data")
     for s in existing:
@@ -1255,12 +1256,12 @@ def plan_trail_sync(
     pattern: str | None = None,
     weeks_per_unit: list[int] | None = None,
 ) -> dict:
-    """Calcula o diff plano × Moodle sem alterar nada.
+    """Diff the plan against Moodle without changing anything.
 
     Returns:
-        dict com padrao, secoes_planejadas, secoes_criar, secoes_atualizar,
-        secoes_ignorar, atividades_planejadas, atividades_criar, atividades_ignorar,
-        plano, trilha.
+        ``pattern``, ``planned_sections``, ``sections_to_create``,
+        ``sections_to_update``, ``sections_to_skip``, ``planned_activities``,
+        ``activities_to_create``, ``activities_to_skip``, ``plan``, ``trail``.
     """
     from . import moodle as moodle_mod
 
@@ -1371,10 +1372,10 @@ def sync_trail_from_plan(
     weeks_per_unit: list[int] | None = None,
     dry_run: bool = True,
 ) -> dict:
-    """Sincroniza a trilha Moodle com o plano (nunca apaga conteúdo).
+    """Sync the Moodle trail to the plan. Never deletes content.
 
-    Por padrão só simula (``dry_run=True``). Atividades só são criadas se
-    ``criar_atividades=True``.
+    Defaults to a preview (``dry_run=True``). Activities are created only when
+    ``create_activities=True``.
     """
     from . import moodle as moodle_mod
 
@@ -1507,10 +1508,10 @@ def sync_trail_from_plan(
 # ── Avaliações e Notas ────────────────────────────────────────────────────────
 
 def list_grades_summary(session: Session, year_period: str | None = None) -> list[dict]:
-    """Retorna tabela de notas consolidada por disciplina.
+    """Return the consolidated grade table, one row per discipline.
 
     Returns:
-        list[dict] com aluno, notas e situação.
+        list[dict]. Keys are the portal table headers (student, grades, status).
     """
     params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "grade_query", params)
@@ -1518,10 +1519,10 @@ def list_grades_summary(session: Session, year_period: str | None = None) -> lis
 
 
 def list_attendance_report(session: Session, year_period: str | None = None) -> list[dict]:
-    """Retorna lista de presença A1 (estudantes aptos).
+    """Return the A1 attendance list (students eligible to sit it).
 
     Returns:
-        list[dict] com nome, RA e dados do estudante.
+        list[dict]. Keys are the portal headers (name, RA, and student data).
     """
     params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "attendance_a1", params)
@@ -1529,10 +1530,10 @@ def list_attendance_report(session: Session, year_period: str | None = None) -> 
 
 
 def list_a2_students(session: Session, year_period: str | None = None) -> list[dict]:
-    """Retorna lista de estudantes em recuperação (A2).
+    """Return students on the recovery exam (A2).
 
     Returns:
-        list[dict] com nome, RA e nota A1.
+        list[dict]. Keys are the portal headers (name, RA, and the A1 grade).
     """
     params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "list_a2_students", params)
@@ -1550,7 +1551,7 @@ def _as_list(valor: str | list[str] | None) -> list[str]:
 
 
 def _resolve_dofs(session: Session, disciplines: str | list[str] | None) -> list[str]:
-    """Aceita DOF numérico (7+ dígitos), código ou nome da disciplina."""
+    """Accept a numeric DOF (7 or more digits), a code, or a discipline name."""
     items = _as_list(disciplines)
     if not items:
         raise ValueError("Provide at least one discipline (DOF, code, or name).")
@@ -1586,10 +1587,11 @@ def _resolve_dofs(session: Session, disciplines: str | list[str] | None) -> list
 
 
 def list_message_classes(session: Session, year_period: str | None = None) -> list[dict]:
-    """Lista turmas disponíveis para mensagem direta / push.
+    """List classes available for a direct message or a push.
 
     Returns:
-        list[dict] com dof, componente, fase, turma, estudantes.
+        list[dict]: ``dof``, ``component``, ``phase``, ``class_group``,
+        ``student_count``.
     """
     params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "message_students", params)
@@ -1620,14 +1622,14 @@ def list_students_for_message(
     disciplines: str | list[str],
     year_period: str | None = None,
 ) -> list[dict]:
-    """Lista alunos (RA, nome, e-mail) das turmas selecionadas.
+    """List students (RA, name, email) in the selected classes.
 
     Args:
-        disciplinas: DOF, nome/código da disciplina, ou lista.
-        ano_periodo: opcional (ex. '2026/1') — aplicado na tela inicial.
+        disciplines: a DOF, a discipline name or code, or a list of those.
+        year_period: optional (for example ``"2026/1"``), applied on the first screen.
 
     Returns:
-        list[dict]: [{ra, nome, email, dof}, ...]
+        list[dict]: ``[{ra, name, email, dof}, ...]``.
     """
     if year_period:
         _get(session, "message_students", {"selAnoPeriodo": year_period})
@@ -1675,7 +1677,7 @@ def find_message_students(
     disciplines: str | list[str],
     query: str,
 ) -> list[dict]:
-    """Filtra alunos da turma por RA, nome ou e-mail (case-insensitive)."""
+    """Filter class students by RA, name, or email (case-insensitive)."""
     query = query.strip().lower()
     return [
         a for a in list_students_for_message(session, disciplines)
@@ -1701,7 +1703,7 @@ def _send_composed_message(
     message: str,
     sender: str | None = None,
 ) -> dict:
-    """Conclui o envio a partir da tela sendmail3 (sessão já com destinatários)."""
+    """Finish a send from the sendmail3 screen (recipients already on the session)."""
     sender = sender or _default_sender(html_compose)
     if not sender:
         raise RuntimeError("Could not read the sender on the compose screen.")
@@ -1745,7 +1747,7 @@ def send_message_to_classes(
     message: str,
     sender: str | None = None,
 ) -> dict:
-    """Envia mensagem do portal para todos os alunos das turmas (DOF/nome)."""
+    """Send a portal message to every student in the classes (DOF or name)."""
     dofs = _resolve_dofs(session, disciplines)
     resp = session.post(
         f"{BASE_URL}{MODULES['message_compose']}",
@@ -1764,18 +1766,18 @@ def send_message_to_students(
     disciplines: str | list[str] | None = None,
     sender: str | None = None,
 ) -> dict:
-    """Envia mensagem acadêmica do portal para alunos específicos (por RA).
+    """Send a portal message to specific students, by RA.
 
     Args:
-        alunos:       RA ou lista de RAs.
-        assunto:      assunto da mensagem.
-        mensagem:     corpo (HTML simples ou texto).
-        disciplinas:  DOF/nome das turmas onde buscar os RAs.
-                      Se omitido, tenta em todas as turmas do período.
-        remetente:    valor completo do select (opcional).
+        students: one RA or a list of RAs.
+        subject: message subject.
+        message: body (plain text or simple HTML).
+        disciplines: DOF or name of the classes to search. When omitted, every
+            class in the period is tried.
+        sender: full value of the sender select (optional).
 
     Returns:
-        dict com {sucesso, destinatarios, status_code, ...}
+        ``{success, recipients, status_code, ...}``.
     """
     registration_ids = set(_as_list(students))
     if not registration_ids:
@@ -1831,16 +1833,17 @@ def send_on_notification(
     title: str = "",
     kind: str = "INFORMACAO",
 ) -> dict:
-    """Envia notificação push via app Unoesc ON.
+    """Send a push notification through the Unoesc ON app.
 
     Args:
-        mensagem:    texto da notificação.
-        disciplinas: DOF ou nome/código (ou lista).
-        titulo:      título curto (opcional).
-        tipo:        INFORMACAO | ALERTA | ERRO | SUCESSO.
+        message: notification text.
+        disciplines: DOF, name, or code, or a list of those.
+        title: short title (optional).
+        kind: ``INFORMACAO``, ``ALERTA``, ``ERRO``, or ``SUCESSO``. Those
+            values are what the portal expects.
 
     Returns:
-        dict com {sucesso, mensagem, status_code, ...}
+        ``{success, message, status_code, ...}``.
     """
     dofs = _resolve_dofs(session, disciplines)
     # Carrega metadados do formulário (remetente, email, etc.)
@@ -1896,18 +1899,18 @@ def notify_students(
     push_title: str = "",
     push_kind: str = "INFORMACAO",
 ) -> dict:
-    """Envia aviso por mensagem do portal e/ou push Unoesc ON.
+    """Send a notice by portal message and/or Unoesc ON push.
 
     Args:
-        disciplinas: DOF ou nome da disciplina (ou lista).
-        mensagem:    texto do aviso.
-        assunto:     assunto da mensagem do portal (obrigatório se canal portal).
-        alunos:      se informado, mensagem do portal vai só para esses RAs.
-                     Push ON continua por disciplina (limitação do portal).
-        canais:      subset de ('portal', 'push').
+        disciplines: DOF or discipline name, or a list.
+        message: notice text.
+        subject: portal message subject (required for the portal channel).
+        students: when set, the portal message goes only to these RAs.
+            The ON push is still per discipline (a portal limitation).
+        channels: a subset of ``("portal", "push")``.
 
     Returns:
-        dict com resultados por canal.
+        A dict with one result per channel.
     """
     result: dict = {"portal": None, "push": None}
     if "portal" in channels:
@@ -1934,10 +1937,10 @@ def notify_students(
 # ── Ocorrências ───────────────────────────────────────────────────────────────
 
 def list_occurrences(session: Session, year_period: str | None = None) -> list[dict]:
-    """Lista ocorrências/observações lançadas sobre estudantes.
+    """List occurrences recorded about students.
 
     Returns:
-        list[dict] com aluno, data e descrição.
+        list[dict]. Keys are the portal headers (student, date, description).
     """
     params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "occurrences", params)
@@ -1947,21 +1950,21 @@ def list_occurrences(session: Session, year_period: str | None = None) -> list[d
 # ── Relatórios ────────────────────────────────────────────────────────────────
 
 def report_profiles(session: Session, year_period: str | None = None) -> list[dict]:
-    """Retorna relatório de perfil dos estudantes."""
+    """Return the student profile report."""
     params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "report_profiles", params)
     return _table(_soup(resp.text))
 
 
 def report_phones(session: Session, year_period: str | None = None) -> list[dict]:
-    """Retorna lista de telefones dos estudantes."""
+    """Return the student phone list."""
     params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "report_phones", params)
     return _table(_soup(resp.text))
 
 
 def report_signatures(session: Session, year_period: str | None = None) -> list[dict]:
-    """Retorna relatório de assinaturas de presença."""
+    """Return the attendance-signature report."""
     params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "report_signatures", params)
     return _table(_soup(resp.text))
@@ -1970,19 +1973,20 @@ def report_signatures(session: Session, year_period: str | None = None) -> list[
 # ── Notas — Importação do diário ─────────────────────────────────────────────
 
 def list_diary_assessments(session: Session, dof: str) -> list[dict]:
-    """Lista as avaliações disponíveis no diário de classe de uma disciplina.
+    """List assessments available in one discipline's class diary.
 
-    Cada avaliação pode receber notas via import_diary_grades().
+    Each assessment can receive grades through ``import_diary_grades``.
 
     Args:
-        dof: código DOF da disciplina (campo 'dof' de list_disciplines).
+        dof: offering id (``dof`` from ``list_disciplines``).
 
     Returns:
-        list[dict]: [{nome, cod_tipo_nota, avaliacao, nota}, ...]
-          - nome:          ex. 'A1/01', 'A1/02', 'A1/03'
-          - cod_tipo_nota: código interno do tipo de nota
-          - avaliacao:     sequência da avaliação
-          - nota:          sequência da nota dentro da avaliação
+        list[dict]: ``[{name, grade_type_code, assessment, nota}, ...]``.
+        ``name`` is the portal label, for example ``A1/01``.
+        ``grade_type_code`` is the portal's internal grade-type code.
+        ``assessment`` is the assessment sequence.
+        ``nota`` is the grade sequence inside that assessment. The key stays
+        ``nota`` because that is the field the diary form posts.
     """
     resp = session.post(
         f"{BASE_URL}{MODULES['diary_grades']}",
@@ -2015,26 +2019,27 @@ def import_diary_grades(
     assessment: str | int | None = None,
     assessment_name: str | None = None,
 ) -> dict:
-    """Importa notas de um CSV no formato do Portal para o diário de classe.
+    """Import a portal-format CSV into the class diary.
 
-    O CSV deve ter o formato:
+    The CSV must look like this (those headers are the portal's):
         Usuário,Atividade,Avaliação,Tipo de atividade
         NOME ALUNO,ATIVIDADE AVALIATIVA 3,10.00,Tarefa
 
-    Use grades.exportar_notas_para_portal() para gerar o CSV a partir do Moodle.
+    Use ``grades.export_grades_for_portal`` to build that file from Moodle.
 
-    ATENÇÃO: A importação substitui quaisquer notas já lançadas.
-    Estudantes ausentes do CSV recebem nota 0 automaticamente.
+    The import replaces grades already posted. Students missing from the CSV
+    receive 0.
 
     Args:
-        dof:            código DOF da disciplina.
-        csv_path:       caminho do arquivo CSV.
-        avaliacao:      sequência da avaliação a importar (ex. 1, 2, 3).
-                        None = usa a primeira avaliação disponível.
-        nome_avaliacao: filtra por nome (ex. 'A1/03'). Alternativa a avaliacao.
+        dof: offering id.
+        csv_path: path to the CSV.
+        assessment: sequence to import (for example 1, 2, 3). None uses the
+            first assessment available.
+        assessment_name: filter by name (for example ``A1/03``), instead of
+            ``assessment``.
 
     Returns:
-        dict com {sucesso: bool, status_code: int, mensagem: str, avaliacao: dict}
+        ``{success, status_code, message, assessment}``.
     """
     assessments = list_diary_assessments(session, dof)
     if not assessments:
@@ -2094,20 +2099,19 @@ def import_diary_grades(
 # ── Diário — lançamento direto de notas ──────────────────────────────────────
 
 def extract_diary_student_map(session: Session, dof: str) -> list[dict]:
-    """Retorna lista de alunos do diário com seus identificadores internos.
+    """Return diary students with their internal ids.
 
-    Consulta a tabela de notas do diário e extrai os dados de cada aluno
-    a partir dos IDs dos spans e do conteúdo das células de cabeçalho.
+    Reads the diary grade table and takes each student from span ids and
+    header cells.
 
     Args:
-        dof: código DOF da disciplina.
+        dof: offering id.
 
     Returns:
-        list[dict]: [{ra, nome, cod_adm, notas_atuais}]
-          - ra:           matrícula do aluno (ex. '445509')
-          - nome:         nome completo em maiúsculas (ex. 'VINICIOS ANDREI MENSEN')
-          - cod_adm:      ID interno do vínculo aluno-disciplina (ex. '10128571')
-          - notas_atuais: dict com médias e status extraídos dos spans
+        list[dict]: ``[{ra, name, admin_code, current_grades}]``.
+        ``ra`` is the registration number. ``name`` is the full name as the
+        diary shows it. ``admin_code`` is the internal student-discipline id.
+        ``current_grades`` holds averages and status read from the spans.
     """
     resp = session.post(
         f"{BASE_URL}{MODULES['diary_grades']}",
@@ -2169,28 +2173,27 @@ def post_diary_grades(
     cod_tipo_nota: str = "24",
     nota_seq: str = "1",
 ) -> dict:
-    """Lança notas diretamente no diário via saveNota (uma por vez).
+    """Post grades straight into the diary via saveNota, one student at a time.
 
-    Estratégia:
-    1. Busca HTML da tabela de notas (action=getNotas)
-    2. Extrai (cod_adm, ra, nome) de cada aluno pelos span IDs e células <th>
-    3. Mapeia RA/nome → valor da nota a lançar
-    4. Tenta descobrir o cn (codNotaEditada) para cada aluno:
-       a. Busca inputs com id numérico no HTML
-       b. Tenta cod_adm diretamente
-       c. Tenta cod_adm + "-" + cod_tipo_nota + "-" + avaliacao + "-" + nota_seq
-    5. Chama saveNota para cada aluno
+    Steps:
+    1. Load the grade table (``action=getNotas``).
+    2. Read ``admin_code``, RA, and name from span ids and ``<th>`` cells.
+    3. Map RA or name to the grade to post.
+    4. Find ``cn`` (codNotaEditada) for each student: a numeric input id,
+       then ``admin_code``, then
+       ``admin_code-grade_type_code-assessment-nota_seq``.
+    5. Call saveNota for each student.
 
     Args:
-        dof:           código DOF da disciplina.
-        notas:         {RA_ou_nome: valor_nota} — RA em string ou nome completo.
-        avaliacao:     sequência da avaliação (ex. 3 para A1/03).
-        cod_tipo_nota: código do tipo de nota (padrão '24').
-        nota_seq:      sequência da nota dentro da avaliação (padrão '1').
+        dof: offering id.
+        grades: ``{RA_or_name: grade}``. RA is a string; a name is the full name.
+        assessment: assessment sequence (for example 3 for A1/03).
+        cod_tipo_nota: grade-type code (default ``"24"``).
+        nota_seq: grade sequence inside the assessment (default ``"1"``).
 
     Returns:
-        dict com {total, sucesso, falha, nao_encontrados, resultados}
-          - resultados: list[dict] com {ra, nome, cn, nota, sucesso, resposta}
+        ``{total, success, failed, not_found, results}``.
+        Each result is ``{ra, name, cn, nota, success, response}``.
     """
     assessment = str(assessment)
 
@@ -2226,7 +2229,7 @@ def post_diary_grades(
                 break
 
     def _cn_para(student: dict) -> str:
-        """Determina o melhor candidato de cn para um aluno."""
+        """Pick the best cn candidate for one student."""
         cod_adm = student["admin_code"]
         # a) Input encontrado no HTML
         if cod_adm in cn_por_adm:
@@ -2235,7 +2238,7 @@ def post_diary_grades(
         return cod_adm
 
     def _cn_alternativas(student: dict) -> list[str]:
-        """Lista de cn a tentar em ordem de preferência."""
+        """cn values to try, in preference order."""
         cod_adm = student["admin_code"]
         candidatos = []
         if cod_adm in cn_por_adm:
@@ -2337,10 +2340,10 @@ def post_diary_grades(
 # ── Horários ──────────────────────────────────────────────────────────────────
 
 def list_timetable(session: Session, year_period: str | None = None) -> list[dict]:
-    """Retorna quadro de horários do professor.
+    """Return the teacher's timetable.
 
     Returns:
-        list[dict] com dia, horário e disciplina.
+        list[dict]. Keys are the portal headers (day, time, and discipline).
     """
     params = {"selAnoPeriodo": year_period, "tipRel": "pessoa"}
     resp = _get(session, "list_timetable", params)

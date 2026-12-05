@@ -1,5 +1,5 @@
 """
-Exemplo: exportação de notas de diversas formas.
+Example: export grades in several shapes.
 """
 import unoesc
 

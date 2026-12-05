@@ -1,6 +1,6 @@
-"""Exemplo: ler plano de ensino e comparar com a trilha do Moodle.
+"""Example: read a teaching plan and compare it with the Moodle trail.
 
-Somente leitura — não cria/altera seções nem atividades.
+Read only. Does not create or change sections or activities.
 """
 import unoesc
 
