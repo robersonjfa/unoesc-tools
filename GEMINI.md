@@ -1,15 +1,17 @@
 # GEMINI.md
 
-As instruções deste projeto estão em **`AGENTS.md`**, na raiz do repositório. Leia esse arquivo por completo antes
-de mexer em qualquer coisa e siga as regras dele.
+The project instructions are in **`AGENTS.md`** at the repository root. Read that file before changing anything
+and follow it.
 
-Resumo do que não pode ser quebrado:
+What must not break:
 
-- Credencial do portal só por variável de ambiente (`UNOESC_USUARIO` / `UNOESC_SENHA`) ou arquivo com permissão
-  `600` — nunca em código, prompt, log ou commit.
-- `dry_run=True` é o padrão em toda função de escrita e só é desligado com autorização explícita do humano.
-- Mensagem para aluno e lançamento de nota exigem ordem explícita; confira antes com as funções de leitura.
-- Nunca invente dado acadêmico, e não coloque dado pessoal de aluno em log ou arquivo temporário.
+- Portal credentials only via the environment (`UNOESC_USUARIO` / `UNOESC_SENHA`) or a mode-`600` file — never in
+  code, a prompt, a log, or a commit.
+- `dry_run=True` is the default on every write, including attendance, and it is turned off only with an explicit
+  order from the human.
+- A message to a student or a grade post needs an explicit order. Check with the matching read first.
+- Never invent academic data, and do not put a student's personal data in a log or a temp file.
 
-Mapa rápido: `unoesc/__init__.py` (funções públicas), `examples/` (um script por fluxo), `README.md`
-(referência da API completa).
+Quick map: `unoesc/__init__.py` (public functions), `examples/` (one script per flow), `README.md` (API reference).
+Public names and return keys are English. `dof` is the portal offering id and stays. Old keywords emit
+`DeprecationWarning`.
