@@ -59,7 +59,9 @@ def open_course(session: Session, dof: str) -> tuple[Session, str]:
         raise RuntimeError("Could not build the Moodle SSO link.")
     resp = session.get(url, allow_redirects=True)
     m = re.search(r"id=(\d+)", resp.url)
-    return session, m.group(1) if m else None
+    if not m:
+        raise RuntimeError("Moodle course id was not found after SSO.")
+    return session, m.group(1)
 
 
 # ── Navigation ────────────────────────────────────────────────────────────────

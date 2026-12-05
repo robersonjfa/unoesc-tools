@@ -387,7 +387,7 @@ def save_meeting_attendance(
     start_date: str | None = None,
     end_date: str | None = None,
     lesson_count: str | int | None = None,
-    dry_run: bool = False,
+    dry_run: bool = True,
 ) -> dict:
     """Salva conteúdo e/ou faltas de um encontro.
 
@@ -519,7 +519,7 @@ def post_absences(
     *,
     present: list[str] | None = None,
     clear_others: bool = False,
-    dry_run: bool = False,
+    dry_run: bool = True,
     **kwargs,
 ) -> dict:
     """Atalho amigável para lançar faltas em um encontro.
