@@ -12,9 +12,11 @@ import re
 import os
 from datetime import date, datetime
 from bs4 import BeautifulSoup
+import requests
 from requests import Session
 from .auth import BASE_URL
 from ._compat import deprecated_params
+from .errors import LoginFailed, ParseError
 
 MOODLE_BASE = "https://on.unoesc.edu.br"
 
@@ -49,19 +51,29 @@ def open_course(session: Session, dof: str) -> tuple[Session, str]:
     Returns:
         ``(session, course_id)`` for the Moodle course.
     """
-    resp_link = session.post(
-        f"{BASE_URL}/portal/modules/portal/moodleRooms.jspa",
-        data={"action": "criarLinkMoodleRooms", "dof": dof},
-        headers={"X-Requested-With": "XMLHttpRequest"},
-    )
-    url = resp_link.json().get("url")
-    if not url:
-        raise RuntimeError("Could not build the Moodle SSO link.")
-    resp = session.get(url, allow_redirects=True)
-    m = re.search(r"id=(\d+)", resp.url)
-    if not m:
-        raise RuntimeError("Moodle course id was not found after SSO.")
-    return session, m.group(1)
+    def _attempt():
+        try:
+            resp_link = session.post(
+                f"{BASE_URL}/portal/modules/portal/moodleRooms.jspa",
+                data={"action": "criarLinkMoodleRooms", "dof": dof},
+                headers={"X-Requested-With": "XMLHttpRequest"},
+            )
+        except requests.RequestException:
+            resp_link = session.post(
+                f"{BASE_URL}/portal/modules/portal/moodleRooms.jspa",
+                data={"action": "criarLinkMoodleRooms", "dof": dof},
+                headers={"X-Requested-With": "XMLHttpRequest"},
+            )
+        url = resp_link.json().get("url")
+        if not url:
+            raise LoginFailed("Could not build the Moodle SSO link.")
+        resp = session.get(url, allow_redirects=True)
+        match = re.search(r"id=(\d+)", resp.url)
+        if not match:
+            raise ParseError("Moodle course id was not found after SSO.")
+        return session, match.group(1)
+
+    return _attempt()
 
 
 # ── Navigation ────────────────────────────────────────────────────────────────
@@ -329,7 +341,7 @@ def _get_sesskey(session: Session, course_id: str, html: str | None = None) -> s
         html = resp.text
     key = _read_sesskey(html)
     if not key:
-        raise RuntimeError("sesskey was not found on the Moodle course page.")
+        raise ParseError("sesskey was not found on the Moodle course page.")
     cache[course_id] = key
     return key
 
@@ -353,7 +365,7 @@ def _parse_mform(html: str, form_action_substr: str | None = None) -> tuple[obje
     if form is None:
         form = soup.find("form", class_=re.compile(r"mform", re.I))
     if form is None:
-        raise RuntimeError("Moodle form (mform) was not found.")
+        raise ParseError("Moodle form (mform) was not found.")
 
     data: dict[str, str] = {}
     for el in form.find_all("input"):

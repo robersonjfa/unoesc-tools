@@ -9,6 +9,7 @@ Or import modules:
     from unoesc import portal, moodle, grades, quiz_export
 """
 from .auth   import open_session
+from .errors import LoginFailed, NotFound, ParseError, SessionExpired, UnoescError
 from .portal import (
     list_disciplines,
     find_discipline,
@@ -96,6 +97,7 @@ from .grades import (
 __all__ = [
     # auth
     "open_session",
+    "UnoescError", "LoginFailed", "SessionExpired", "NotFound", "ParseError",
     # portal
     "list_disciplines", "find_discipline",
     "list_class_diaries", "open_class_diary",

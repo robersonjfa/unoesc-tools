@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup
 from requests import Session
 from .auth import BASE_URL
 from ._compat import deprecated_params
+from .errors import NotFound
 
 MODULES = {
     "online_class":           "/portal/modules/prof/aulaOnlineMoodlerooms.jspa?t=1",
@@ -1572,7 +1573,7 @@ def _resolve_dofs(session: Session, disciplines: str | list[str] | None) -> list
             continue
         disc = find_discipline(session, item)
         if not disc:
-            raise ValueError(f"Discipline '{item}' was not found.")
+            raise NotFound(f"Discipline '{item}' was not found.")
         dofs.append(disc["dof"])
 
     seen: set[str] = set()

@@ -86,7 +86,7 @@ When you fix a parse or write bug, add a regression test in that style.
 
 | Symptom | Likely cause |
 |---|---|
-| `Login failed` | missing or expired credential, or the env var is not exported in this process |
+| `Login failed` (`LoginFailed`) | missing or expired credential, or the env var is not exported in this process |
 | Discipline search misses | the query must match the portal format (`10276/EAD54-13`). List first |
 | Moodle session drops | SSO expired: call `open_course()` again |
 | `Moodle course id was not found after SSO` | the portal did not return a course URL with `id=` |
