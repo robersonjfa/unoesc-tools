@@ -174,7 +174,7 @@ def _parse_question_preview(html: str, session: Session) -> dict:
     soup = _soup(html)
     que = soup.select_one(".que")
     if not que:
-        raise RuntimeError("Questão não encontrada na prévia.")
+        raise RuntimeError("Question was not found in the preview.")
     return _parse_question_element(que, session)
 
 
@@ -523,12 +523,12 @@ def export_discipline_question_bank(
 
     disc = find_discipline(session, discipline_query)
     if not disc:
-        raise ValueError(f"Disciplina '{discipline_query}' não encontrada.")
+        raise ValueError(f"Discipline '{discipline_query}' was not found.")
 
     session, course_id = open_course(session, disc["dof"])
-    title = f"{disc['codigo']} - {disc['nome']}"
+    title = f"{disc['code']} - {disc['name']}"
 
-    print(f"Disciplina: {title}")
+    print(f"Discipline: {title}")
     print(f"Course ID: {course_id}")
 
     resultado = export_question_bank(
@@ -959,34 +959,34 @@ def export_discipline_quiz(
 
     disc = find_discipline_fn(session, discipline_query)
     if not disc:
-        raise ValueError(f"Disciplina '{discipline_query}' não encontrada.")
+        raise ValueError(f"Discipline '{discipline_query}' was not found.")
 
     session, course_id = open_course_fn(session, disc["dof"])
-    secao = find_section(session, course_id, section_query)
-    if not secao:
-        raise ValueError(f"Seção '{section_query}' não encontrada no curso {course_id}.")
+    section = find_section(session, course_id, section_query)
+    if not section:
+        raise ValueError(f"Section '{section_query}' was not found in course {course_id}.")
 
-    atividade = find_activity(session, secao["section_id"], activity_query, tipo="quiz")
-    if not atividade:
+    activity = find_activity(session, section["section_id"], activity_query, activity_type="quiz")
+    if not activity:
         raise ValueError(
-            f"Questionário '{activity_query}' não encontrado na seção '{secao['nome']}'. "
-            "Verifique se a atividade é do tipo quiz nativo (não LTI)."
+            f"Quiz '{activity_query}' was not found in section '{section['name']}'. "
+            "Check that the activity is a native quiz (not LTI)."
         )
 
-    print(f"Disciplina: {disc['codigo']} - {disc['nome']}")
-    print(f"Seção: {secao['nome']}")
-    print(f"Atividade: {atividade['nome']} (cmid={atividade['activity_id']})")
+    print(f"Discipline: {disc['code']} - {disc['name']}")
+    print(f"Section: {section['name']}")
+    print(f"Activity: {activity['name']} (cmid={activity['activity_id']})")
 
     resultado = export_quiz(
         session,
         course_id,
-        atividade["activity_id"],
+        activity["activity_id"],
         destination=destination,
         formats=formats,
         include_answer_key=include_answer_key,
         source=source,
     )
     resultado["discipline"] = disc
-    resultado["secao"] = secao
-    resultado["atividade"] = atividade
+    resultado["section"] = section
+    resultado["activity"] = activity
     return resultado

@@ -11,7 +11,7 @@ session, course_id = unoesc.open_course(session, disc["dof"])
 # 1. Ver quais atividades têm nota
 print("── Itens avaliados ──")
 for item in unoesc.list_grade_items(session, course_id):
-    print(f"  [{item['item_id']}] {item['nome']}")
+    print(f"  [{item['item_id']}] {item['name']}")
 
 # 2. Exportar todas as notas como CSV
 caminho, dados = unoesc.export_grades_csv(session, course_id)
@@ -27,7 +27,7 @@ unoesc.export_grades_excel(session, course_id)
 print("\n── Notas da tarefa 'Modelagem e Normalização' ──")
 notas = unoesc.export_assignment_grades(session, "29328")
 for n in notas[:5]:
-    print(f"  {n['aluno']}: {n['nota']} | {n['status']}")
+    print(f"  {n['student']}: {n['grade']} | {n['status']}")
 
 # 6. Relatório de um questionário (quiz)
 print("\n── Quiz: Times e ideias de projeto ──")

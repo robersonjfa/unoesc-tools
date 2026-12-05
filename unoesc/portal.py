@@ -9,32 +9,33 @@ import re
 from bs4 import BeautifulSoup
 from requests import Session
 from .auth import BASE_URL
+from ._compat import deprecated_params
 
-MODULOS = {
-    "aula_online":           "/portal/modules/prof/aulaOnlineMoodlerooms.jspa?t=1",
-    "avaliacoes":            "/portal/modules/prof/avaliacao.jspa",
-    "ocorrencias":           "/portal/modules/prof/alunoCursoObservacao.jspa",
-    "mensagem_alunos":       "/portal/modules/prof/sendmail.jspa",
-    "mensagem_selecionar":   "/portal/modules/prof/sendmail2.jspa",
-    "mensagem_compor":       "/portal/modules/prof/sendmail3.jspa",
-    "mensagem_formados":     "/portal/modules/prof/sendmailFormado.jspa?evt=formado",
-    "mensagem_professores":  "/portal/modules/prof/sendmailprof.jspa",
-    "notificacao_on":        "/portal/modules/prof/sendNotificationProfessor.jspa",
-    "diario_classe":         "/portal/modules/prof/diarioClasse.jspa",
-    "plano_ensino":          "/portal/modules/prof/planoEnsino.jspa",
-    "parecer_diario":        "/portal/modules/prof/diarioClasseTramiteCoordenador.jspa",
-    "parecer_plano":         "/portal/modules/prof/planoEnsinoCoordenadorAcessor.jspa",
-    "plano_atividades":      "/portal/modules/prof/planoAtividades.jspa",
+MODULES = {
+    "online_class":           "/portal/modules/prof/aulaOnlineMoodlerooms.jspa?t=1",
+    "assessments":            "/portal/modules/prof/avaliacao.jspa",
+    "occurrences":           "/portal/modules/prof/alunoCursoObservacao.jspa",
+    "message_students":       "/portal/modules/prof/sendmail.jspa",
+    "message_select":   "/portal/modules/prof/sendmail2.jspa",
+    "message_compose":       "/portal/modules/prof/sendmail3.jspa",
+    "message_graduates":     "/portal/modules/prof/sendmailFormado.jspa?evt=formado",
+    "message_teachers":  "/portal/modules/prof/sendmailprof.jspa",
+    "on_notification":        "/portal/modules/prof/sendNotificationProfessor.jspa",
+    "class_diary":         "/portal/modules/prof/diarioClasse.jspa",
+    "teaching_plan":          "/portal/modules/prof/planoEnsino.jspa",
+    "diary_review":        "/portal/modules/prof/diarioClasseTramiteCoordenador.jspa",
+    "plan_review":         "/portal/modules/prof/planoEnsinoCoordenadorAcessor.jspa",
+    "activity_plan":      "/portal/modules/prof/planoAtividades.jspa",
     "list_timetable":       "/portal/modules/prof/quadroHorariosProfessor.jspa",
-    "consulta_notas":        "/portal/modules/prof/consnota.jspa",
-    "lista_presenca_a1":     "/portal/modules/prof/alulistag2.jspa",
+    "grade_query":        "/portal/modules/prof/consnota.jspa",
+    "attendance_a1":     "/portal/modules/prof/alulistag2.jspa",
     "list_a2_students":   "/portal/modules/prof/alulistaexame.jspa",
     "report_signatures": "/portal/modules/prof/aluassinat.jspa",
     "report_profiles":      "/portal/modules/prof/aluperfil.jspa",
     "report_phones":   "/portal/modules/prof/alufone.jspa",
-    "diario_aulas":          "/portal/modules/prof/diarioClasseAulas.jspa",
-    "diario_notas":          "/portal/modules/prof/diarioClasseAvaliacoesNotas.jspa",
-    "diario_arquivo":        "/portal/modules/prof/diarioClasseAvaliacoesArquivo.jspa",
+    "diary_meetings":          "/portal/modules/prof/diarioClasseAulas.jspa",
+    "diary_grades":          "/portal/modules/prof/diarioClasseAvaliacoesNotas.jspa",
+    "diary_file":        "/portal/modules/prof/diarioClasseAvaliacoesArquivo.jspa",
 }
 
 
@@ -43,15 +44,15 @@ MODULOS = {
 def _soup(html):
     return BeautifulSoup(html, "html.parser")
 
-def _get(session, modulo, params=None):
-    path = MODULOS.get(modulo, modulo)
+def _get(session, module, params=None):
+    path = MODULES.get(module, module)
     return session.get(f"{BASE_URL}{path}", params=params, allow_redirects=True)
 
-def _post(session, modulo, data):
-    path = MODULOS.get(modulo, modulo)
+def _post(session, module, data):
+    path = MODULES.get(module, module)
     return session.post(f"{BASE_URL}{path}", data=data, allow_redirects=True)
 
-def _tabela(soup, index=0):
+def _table(soup, index=0):
     """Converte tabela HTML em lista de dicts. Usa <th> como chaves."""
     tables = soup.find_all("table")
     if not tables or index >= len(tables):
@@ -68,7 +69,8 @@ def _tabela(soup, index=0):
 
 # ── Disciplinas ───────────────────────────────────────────────────────────────
 
-def list_disciplines(session: Session, ano_periodo: str | None = None) -> list[dict]:
+@deprecated_params(ano_periodo="year_period")
+def list_disciplines(session: Session, year_period: str | None = None) -> list[dict]:
     """Lista disciplinas do professor com acesso ao Moodle.
 
     Args:
@@ -78,40 +80,41 @@ def list_disciplines(session: Session, ano_periodo: str | None = None) -> list[d
         list[dict]: [{codigo, nome, dof}, ...]
           - dof: identificador usado para abrir o curso no Moodle
     """
-    params = {"selAnoPeriodo": ano_periodo} if ano_periodo else None
-    resp = _get(session, "aula_online", params)
+    params = {"selAnoPeriodo": year_period} if year_period else None
+    resp = _get(session, "online_class", params)
     rows = re.findall(
         r'<a class="link-moodle"\s+data-dof="(\d+)"[^>]*>\s*(.*?)\s*</a>',
         resp.text, re.DOTALL,
     )
     result = []
-    for dof, texto in rows:
-        texto = re.sub(r"\s+", " ", texto).strip()
-        partes = texto.split(" - ", 1)
+    for dof, text in rows:
+        text = re.sub(r"\s+", " ", text).strip()
+        parts = text.split(" - ", 1)
         result.append({
-            "codigo": partes[0].strip(),
-            "nome":   partes[1].strip() if len(partes) > 1 else texto,
+            "code": parts[0].strip(),
+            "name":   parts[1].strip() if len(parts) > 1 else text,
             "dof":    dof,
         })
     return result
 
 
-def find_discipline(session: Session, termo: str) -> dict | None:
+@deprecated_params(termo="query")
+def find_discipline(session: Session, query: str) -> dict | None:
     """Busca disciplina por código ou nome parcial (case-insensitive).
 
     Returns:
         dict com {codigo, nome, dof} ou None se não encontrado.
     """
-    termo = termo.lower()
+    query = query.lower()
     for d in list_disciplines(session):
-        if termo in d["codigo"].lower() or termo in d["nome"].lower():
+        if query in d["code"].lower() or query in d["name"].lower():
             return d
     return None
 
 
 # ── Diário de Classe ──────────────────────────────────────────────────────────
 
-def list_class_diaries(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def list_class_diaries(session: Session, year_period: str | None = None) -> list[dict]:
     """Lista diários de classe do professor no período.
 
     Args:
@@ -124,9 +127,9 @@ def list_class_diaries(session: Session, ano_periodo: str | None = None) -> list
                         (sem link para o diário)
     """
     data = {"submit": "Consultar"}
-    if ano_periodo:
-        data["selAnoPeriodo"] = ano_periodo
-    resp = _post(session, "diario_classe", data)
+    if year_period:
+        data["selAnoPeriodo"] = year_period
+    resp = _post(session, "class_diary", data)
     soup = _soup(resp.text)
     result = []
     for tr in soup.find_all("tr"):
@@ -135,34 +138,34 @@ def list_class_diaries(session: Session, ano_periodo: str | None = None) -> list
         if not cells:
             continue
         # Linha típica: componente | obs | fase | turma | estudantes | pcd
-        componente = cells[0] if cells else ""
-        if not re.search(r"\d{4,5}\s*-", componente):
+        component = cells[0] if cells else ""
+        if not re.search(r"\d{4,5}\s*-", component):
             continue
-        partes = componente.split(" - ", 1)
-        codigo = partes[0].strip()
-        nome = partes[1].strip() if len(partes) > 1 else componente
+        parts = component.split(" - ", 1)
+        code = parts[0].strip()
+        name = parts[1].strip() if len(parts) > 1 else component
         dof = None
-        bloqueado = True
+        locked = True
         if link:
             m = re.search(r"dof=(\d+)", link.get("href", ""))
             if m:
                 dof = m.group(1)
-                bloqueado = False
+                locked = False
                 nome_link = re.sub(r"\s+", " ", link.get_text()).strip()
                 if nome_link:
                     partes_l = nome_link.split(" - ", 1)
-                    codigo = partes_l[0].strip()
-                    nome = partes_l[1].strip() if len(partes_l) > 1 else nome_link
+                    code = partes_l[0].strip()
+                    name = partes_l[1].strip() if len(partes_l) > 1 else nome_link
         # Colunas: componente | obs | fase | turma | (vazio/ícone) | estudantes | pcd
         result.append({
             "dof":        dof,
-            "codigo":     codigo,
-            "nome":       nome,
-            "fase":       cells[2] if len(cells) > 2 else "",
-            "turma":      cells[3] if len(cells) > 3 else "",
-            "estudantes": cells[5] if len(cells) > 5 else (cells[4] if len(cells) > 4 else ""),
+            "code":     code,
+            "name":       name,
+            "phase":       cells[2] if len(cells) > 2 else "",
+            "class_group":      cells[3] if len(cells) > 3 else "",
+            "student_count": cells[5] if len(cells) > 5 else (cells[4] if len(cells) > 4 else ""),
             "pcd":        cells[6] if len(cells) > 6 else (cells[5] if len(cells) > 5 else ""),
-            "bloqueado":  bloqueado,
+            "locked":  locked,
         })
     return result
 
@@ -174,7 +177,7 @@ def open_class_diary(session: Session, dof: str) -> str:
         dof: código DOF da disciplina ofertada.
     """
     resp = session.get(
-        f"{BASE_URL}{MODULOS['diario_aulas']}",
+        f"{BASE_URL}{MODULES['diary_meetings']}",
         params={"dof": dof},
     )
     return resp.text
@@ -198,28 +201,28 @@ def list_meetings(session: Session, dof: str) -> list[dict]:
         data={"action": "getQuadro", "dof": dof},
     )
     soup = _soup(resp.text)
-    encontros = []
+    meetings = []
     for div in soup.find_all("div", id=re.compile(r"^a_\d+")):
-        aula_id = div.get("id", "").replace("a_", "", 1)
-        titulo_el = div.find("h3")
-        titulo = re.sub(r"\s+", " ", titulo_el.get_text()).strip() if titulo_el else ""
-        texto = re.sub(r"\s+", " ", div.get_text(" ")).strip()
-        m_data = re.search(r"Data:\s*(.+?)(?:\s+Matriculados:|$)", texto)
-        m_mat = re.search(r"Matriculados:\s*(\d+)", texto)
-        presencial = None
-        if re.search(r"\bNão presencial\b", texto, re.I):
-            presencial = False
-        elif re.search(r"\bPresencial\b", texto, re.I):
-            presencial = True
-        encontros.append({
-            "aula":         aula_id,
-            "titulo":       titulo,
+        meeting_id = div.get("id", "").replace("a_", "", 1)
+        title_el = div.find("h3")
+        title = re.sub(r"\s+", " ", title_el.get_text()).strip() if title_el else ""
+        text = re.sub(r"\s+", " ", div.get_text(" ")).strip()
+        m_data = re.search(r"Data:\s*(.+?)(?:\s+Matriculados:|$)", text)
+        m_mat = re.search(r"Matriculados:\s*(\d+)", text)
+        in_person = None
+        if re.search(r"\bNão presencial\b", text, re.I):
+            in_person = False
+        elif re.search(r"\bPresencial\b", text, re.I):
+            in_person = True
+        meetings.append({
+            "meeting_id":         meeting_id,
+            "title":       title,
             "data":         m_data.group(1).strip() if m_data else "",
-            "matriculados": int(m_mat.group(1)) if m_mat else None,
-            "presencial":   presencial,
-            "pode_remover": "Remover Encontro" in texto or "delEncontro" in str(div),
+            "enrolled": int(m_mat.group(1)) if m_mat else None,
+            "in_person":   in_person,
+            "can_remove": "Remover Encontro" in text or "delEncontro" in str(div),
         })
-    return encontros
+    return meetings
 
 
 def add_meeting(session: Session, dof: str) -> dict:
@@ -233,13 +236,14 @@ def add_meeting(session: Session, dof: str) -> dict:
         data={"action": "addEncontro", "dof": dof},
     )
     return {
-        "sucesso": resp.status_code == 200,
+        "success": resp.status_code == 200,
         "status_code": resp.status_code,
-        "encontros": list_meetings(session, dof) if resp.status_code == 200 else [],
+        "meetings": list_meetings(session, dof) if resp.status_code == 200 else [],
     }
 
 
-def remove_meeting(session: Session, aula: str, dof: str | None = None) -> dict:
+@deprecated_params(aula="meeting_id")
+def remove_meeting(session: Session, meeting_id: str, dof: str | None = None) -> dict:
     """Remove um encontro do quadro.
 
     Falha se houver QR Code de presença em aberto.
@@ -250,18 +254,19 @@ def remove_meeting(session: Session, aula: str, dof: str | None = None) -> dict:
     """
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/diarioClasseAulasQuadro.jspa",
-        data={"action": "delEncontro", "aula": aula},
+        data={"action": "delEncontro", "aula": meeting_id},
     )
     out = {
-        "sucesso": resp.status_code == 200,
+        "success": resp.status_code == 200,
         "status_code": resp.status_code,
     }
     if dof and resp.status_code == 200:
-        out["encontros"] = list_meetings(session, dof)
+        out["meetings"] = list_meetings(session, dof)
     return out
 
 
-def set_meeting_in_person(session: Session, aula: str, presencial: bool) -> dict:
+@deprecated_params(aula="meeting_id", presencial="in_person")
+def set_meeting_in_person(session: Session, meeting_id: str, in_person: bool) -> dict:
     """Marca o encontro como presencial (S) ou não presencial (N).
 
     Em EAD, encontros não presenciais ocultam o quadro de faltas.
@@ -270,24 +275,24 @@ def set_meeting_in_person(session: Session, aula: str, presencial: bool) -> dict
         f"{BASE_URL}/portal/modules/prof/diarioClassePresencasTipo.jspa",
         data={
             "action": "setPresencial",
-            "aula": aula,
-            "presencial": "S" if presencial else "N",
+            "aula": meeting_id,
+            "presencial": "S" if in_person else "N",
         },
     )
-    return {"sucesso": resp.status_code == 200, "status_code": resp.status_code}
+    return {"success": resp.status_code == 200, "status_code": resp.status_code}
 
 
-def _parse_presencas_html(html: str) -> dict:
+def _parse_attendance_html(html: str) -> dict:
     """Extrai metadados e alunos da página Conteúdo/Faltas."""
     soup = _soup(html)
     if "Diário de Classe publicado" in html:
         h2 = soup.find("h2")
         return {
-            "publicado": True,
-            "disciplina": re.sub(r"\s+", " ", h2.get_text()).strip() if h2 else "",
-            "aula": None,
-            "alunos": [],
-            "mensagem": "Diário de Classe publicado! Contate a Secretaria Acadêmica!",
+            "published": True,
+            "discipline": re.sub(r"\s+", " ", h2.get_text()).strip() if h2 else "",
+            "meeting_id": None,
+            "students": [],
+            "message": "Diário de Classe publicado! Contate a Secretaria Acadêmica!",
         }
 
     form = soup.find("form", id="frmPres") or soup.find("form")
@@ -304,8 +309,8 @@ def _parse_presencas_html(html: str) -> dict:
             return opt.get("value", "") if opt else default
         return el.get("value", default) or default
 
-    aula = _val("aula")
-    alunos = []
+    meeting_id = _val("aula")
+    students = []
     for inp in soup.select("input[name^=presencas_]"):
         ra = inp["name"].split("_", 1)[1]
         tr = inp.find_parent("tr")
@@ -323,34 +328,34 @@ def _parse_presencas_html(html: str) -> dict:
         m_adm = re.search(r"atualizaTotalFaltasAndSituacao\(\s*this\s*,\s*(\d+)\s*\)", onchange)
         total_el = soup.find("input", {"name": f"inputTotalFaltas_{ra}"})
         lanc_el = soup.find("input", {"name": f"inputFaltasLancadasNoEncontro_{ra}"})
-        alunos.append({
+        students.append({
             "ra":              ra,
-            "nome":            tds_txt[2] if len(tds_txt) > 2 else "",
+            "name":            tds_txt[2] if len(tds_txt) > 2 else "",
             "campus":          tds_txt[3] if len(tds_txt) > 3 else "",
             "curso":           tds_txt[4] if len(tds_txt) > 4 else "",
-            "faltas":          int(inp.get("value") or 0),
-            "total_faltas":    int(total_el.get("value") or 0) if total_el else None,
-            "faltas_encontro_salvas": int(lanc_el.get("value") or 0) if lanc_el else None,
-            "situacao":        tds_txt[6] if len(tds_txt) > 6 else "",
-            "cod_adm":         m_adm.group(1) if m_adm else None,
+            "absences":          int(inp.get("value") or 0),
+            "total_absences":    int(total_el.get("value") or 0) if total_el else None,
+            "saved_meeting_absences": int(lanc_el.get("value") or 0) if lanc_el else None,
+            "status":        tds_txt[6] if len(tds_txt) > 6 else "",
+            "admin_code":         m_adm.group(1) if m_adm else None,
         })
 
     h2 = soup.find("h2")
     return {
-        "publicado":     False,
-        "disciplina":    re.sub(r"\s+", " ", h2.get_text()).strip() if h2 else "",
-        "aula":          aula,
-        "data_inicial":  _val("dataula"),
-        "data_final":    _val("dataulafinal"),
-        "qtd_aulas":     _val("qtdaulas"),
-        "conteudo":      _val("conteudo"),
-        "observacoes":   _val("obs"),
-        "alunos":        alunos,
-        "mensagem":      None,
+        "published":     False,
+        "discipline":    re.sub(r"\s+", " ", h2.get_text()).strip() if h2 else "",
+        "meeting_id":          meeting_id,
+        "start_date":  _val("dataula"),
+        "end_date":    _val("dataulafinal"),
+        "lesson_count":     _val("qtdaulas"),
+        "content":      _val("conteudo"),
+        "notes":   _val("obs"),
+        "students":        students,
+        "message":      None,
     }
 
 
-def get_meeting_attendance(session: Session, aula: str) -> dict:
+def get_meeting_attendance(session: Session, meeting_id: str) -> dict:
     """Lê conteúdo e lançamento de faltas de um encontro.
 
     Args:
@@ -364,23 +369,24 @@ def get_meeting_attendance(session: Session, aula: str) -> dict:
     """
     resp = session.get(
         f"{BASE_URL}/portal/modules/prof/diarioClassePresencas.jspa",
-        params={"aula": aula},
+        params={"aula": meeting_id},
     )
-    data = _parse_presencas_html(resp.text)
+    data = _parse_attendance_html(resp.text)
     data["status_code"] = resp.status_code
     return data
 
 
+@deprecated_params(aula="meeting_id", faltas="absences", conteudo="content", observacoes="notes", data_inicial="start_date", data_final="end_date", qtd_aulas="lesson_count")
 def save_meeting_attendance(
     session: Session,
-    aula: str,
-    faltas: dict[str, int] | None = None,
+    meeting_id: str,
+    absences: dict[str, int] | None = None,
     *,
-    conteudo: str | None = None,
-    observacoes: str | None = None,
-    data_inicial: str | None = None,
-    data_final: str | None = None,
-    qtd_aulas: str | int | None = None,
+    content: str | None = None,
+    notes: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    lesson_count: str | int | None = None,
     dry_run: bool = False,
 ) -> dict:
     """Salva conteúdo e/ou faltas de um encontro.
@@ -401,39 +407,39 @@ def save_meeting_attendance(
     Returns:
         dict com {sucesso, status_code, publicado, alterados, dry_run, ...}
     """
-    atual = get_meeting_attendance(session, aula)
-    if atual.get("publicado"):
+    current = get_meeting_attendance(session, meeting_id)
+    if current.get("published"):
         return {
-            "sucesso": False,
-            "publicado": True,
-            "mensagem": atual.get("mensagem"),
+            "success": False,
+            "published": True,
+            "message": current.get("message"),
             "alterados": [],
         }
-    if not atual.get("alunos"):
+    if not current.get("students"):
         return {
-            "sucesso": False,
-            "publicado": False,
-            "mensagem": "Nenhum aluno encontrado na lista de presença.",
+            "success": False,
+            "published": False,
+            "message": "No students were found on the attendance list.",
             "alterados": [],
         }
 
-    faltas = {str(k): int(v) for k, v in (faltas or {}).items()}
-    idx = {a["ra"]: a for a in atual["alunos"]}
-    desconhecidos = sorted(set(faltas) - set(idx))
-    alterados = []
-    for ra, n in faltas.items():
-        if ra in idx and idx[ra]["faltas"] != n:
-            alterados.append({"ra": ra, "nome": idx[ra]["nome"], "de": idx[ra]["faltas"], "para": n})
+    absences = {str(k): int(v) for k, v in (absences or {}).items()}
+    idx = {a["ra"]: a for a in current["students"]}
+    unknown = sorted(set(absences) - set(idx))
+    changed = []
+    for ra, n in absences.items():
+        if ra in idx and idx[ra]["absences"] != n:
+            changed.append({"ra": ra, "name": idx[ra]["name"], "before": idx[ra]["absences"], "after": n})
 
     # Recarrega HTML para hidden fields e valores base
     resp_get = session.get(
         f"{BASE_URL}/portal/modules/prof/diarioClassePresencas.jspa",
-        params={"aula": aula},
+        params={"aula": meeting_id},
     )
     soup = _soup(resp_get.text)
     form = soup.find("form", id="frmPres") or soup.find("form")
     if not form:
-        return {"sucesso": False, "mensagem": "Formulário de presença não encontrado.", "alterados": alterados}
+        return {"success": False, "message": "Attendance form was not found.", "alterados": changed}
 
     data: dict[str, str] = {}
     for el in form.find_all(["input", "textarea", "select"]):
@@ -451,67 +457,68 @@ def save_meeting_attendance(
         else:
             data[name] = el.get("value", "") or ""
 
-    data["aula"] = str(aula)
+    data["aula"] = str(meeting_id)
     data["action"] = "salvarPresencas"
     data["submit"] = "Salvar"
 
-    if conteudo is not None:
-        data["conteudo"] = conteudo
-    if observacoes is not None:
-        data["obs"] = observacoes
-    if data_inicial is not None:
-        data["dataula"] = data_inicial
-    if data_final is not None:
-        data["dataulafinal"] = data_final
-    if qtd_aulas is not None:
-        data["qtdaulas"] = str(qtd_aulas)
+    if content is not None:
+        data["conteudo"] = content
+    if notes is not None:
+        data["obs"] = notes
+    if start_date is not None:
+        data["dataula"] = start_date
+    if end_date is not None:
+        data["dataulafinal"] = end_date
+    if lesson_count is not None:
+        data["qtdaulas"] = str(lesson_count)
 
-    qtd_limite = int(data.get("qtdaulas") or atual.get("qtd_aulas") or 0)
-    for ra, n in faltas.items():
+    lesson_limit = int(data.get("qtdaulas") or current.get("lesson_count") or 0)
+    for ra, n in absences.items():
         if ra not in idx:
             continue
         if n < 0:
-            raise ValueError(f"Faltas negativas para RA {ra}.")
-        if qtd_limite and n > qtd_limite:
+            raise ValueError(f"Negative absences for RA {ra}.")
+        if lesson_limit and n > lesson_limit:
             raise ValueError(
-                f"Faltas ({n}) > qtd_aulas ({qtd_limite}) para RA {ra}."
+                f"Absences ({n}) exceed lesson_count ({lesson_limit}) for RA {ra}."
             )
         data[f"presencas_{ra}"] = str(n)
 
     if dry_run:
         return {
-            "sucesso": True,
+            "success": True,
             "dry_run": True,
-            "publicado": False,
-            "alterados": alterados,
-            "desconhecidos": desconhecidos,
-            "payload_campos": len(data),
+            "published": False,
+            "alterados": changed,
+            "unknown": unknown,
+            "payload_fields": len(data),
         }
 
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/diarioClassePresencas.jspa",
         data=data,
     )
-    pos = _parse_presencas_html(resp.text)
+    pos = _parse_attendance_html(resp.text)
     return {
-        "sucesso": resp.status_code == 200 and not pos.get("publicado"),
+        "success": resp.status_code == 200 and not pos.get("published"),
         "status_code": resp.status_code,
         "dry_run": False,
-        "publicado": bool(pos.get("publicado")),
-        "alterados": alterados,
-        "desconhecidos": desconhecidos,
-        "alunos": pos.get("alunos", []),
-        "mensagem": pos.get("mensagem"),
+        "published": bool(pos.get("published")),
+        "alterados": changed,
+        "unknown": unknown,
+        "students": pos.get("students", []),
+        "message": pos.get("message"),
     }
 
 
+@deprecated_params(aula="meeting_id", faltosos="absentees", presentes="present", zerar_demais="clear_others")
 def post_absences(
     session: Session,
-    aula: str,
-    faltosos: dict[str, int] | list[str] | None = None,
+    meeting_id: str,
+    absentees: dict[str, int] | list[str] | None = None,
     *,
-    presentes: list[str] | None = None,
-    zerar_demais: bool = False,
+    present: list[str] | None = None,
+    clear_others: bool = False,
     dry_run: bool = False,
     **kwargs,
 ) -> dict:
@@ -533,36 +540,36 @@ def post_absences(
         # Todo mundo presente, exceto esses
         post_absences(s, aula, faltosos=["412507"], zerar_demais=True)
     """
-    mapa: dict[str, int] = {}
-    if isinstance(faltosos, dict):
-        mapa.update({str(k): int(v) for k, v in faltosos.items()})
-    elif isinstance(faltosos, list):
-        mapa.update({str(ra): 1 for ra in faltosos})
+    mapping: dict[str, int] = {}
+    if isinstance(absentees, dict):
+        mapping.update({str(k): int(v) for k, v in absentees.items()})
+    elif isinstance(absentees, list):
+        mapping.update({str(ra): 1 for ra in absentees})
 
-    if presentes:
-        for ra in presentes:
-            mapa[str(ra)] = 0
+    if present:
+        for ra in present:
+            mapping[str(ra)] = 0
 
-    if zerar_demais:
-        atual = get_meeting_attendance(session, aula)
-        if atual.get("publicado"):
+    if clear_others:
+        current = get_meeting_attendance(session, meeting_id)
+        if current.get("published"):
             return {
-                "sucesso": False,
-                "publicado": True,
-                "mensagem": atual.get("mensagem"),
+                "success": False,
+                "published": True,
+                "message": current.get("message"),
                 "alterados": [],
             }
-        for a in atual.get("alunos", []):
-            mapa.setdefault(a["ra"], 0)
+        for a in current.get("students", []):
+            mapping.setdefault(a["ra"], 0)
 
     return save_meeting_attendance(
-        session, aula, faltas=mapa or None, dry_run=dry_run, **kwargs
+        session, meeting_id, absences=mapping or None, dry_run=dry_run, **kwargs
     )
 
 
 # ── Plano de Ensino ───────────────────────────────────────────────────────────
 
-def list_teaching_plans(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def list_teaching_plans(session: Session, year_period: str | None = None) -> list[dict]:
     """Lista planos de ensino do professor no período.
 
     Args:
@@ -572,9 +579,9 @@ def list_teaching_plans(session: Session, ano_periodo: str | None = None) -> lis
         list[dict]: [{dof, codigo, nome, fase, turma, situacao, observacao}]
     """
     data = {"submit": "Consultar"}
-    if ano_periodo:
-        data["selAnoPeriodo"] = ano_periodo
-    resp = _post(session, "plano_ensino", data)
+    if year_period:
+        data["selAnoPeriodo"] = year_period
+    resp = _post(session, "teaching_plan", data)
     soup = _soup(resp.text)
     result = []
     for tr in soup.find_all("tr"):
@@ -585,21 +592,21 @@ def list_teaching_plans(session: Session, ano_periodo: str | None = None) -> lis
         if not m:
             continue
         cells = [re.sub(r"\s+", " ", td.get_text()).strip() for td in tr.find_all("td")]
-        componente = cells[0] if cells else ""
-        partes = componente.split(" - ", 1)
+        component = cells[0] if cells else ""
+        parts = component.split(" - ", 1)
         result.append({
             "dof":         m.group(1),
-            "codigo":      partes[0].strip(),
-            "nome":        partes[1].strip() if len(partes) > 1 else componente,
-            "fase":        cells[1] if len(cells) > 1 else "",
-            "turma":       cells[2] if len(cells) > 2 else "",
-            "situacao":    cells[7] if len(cells) > 7 else "",
-            "observacao":  cells[8] if len(cells) > 8 else "",
+            "code":      parts[0].strip(),
+            "name":        parts[1].strip() if len(parts) > 1 else component,
+            "phase":        cells[1] if len(cells) > 1 else "",
+            "class_group":       cells[2] if len(cells) > 2 else "",
+            "status":    cells[7] if len(cells) > 7 else "",
+            "note":  cells[8] if len(cells) > 8 else "",
         })
     return result
 
 
-def _campo_plano(soup, name: str) -> str:
+def _plan_field(soup, name: str) -> str:
     el = soup.find(attrs={"name": name}) or soup.find(id=name)
     if not el:
         return ""
@@ -608,42 +615,42 @@ def _campo_plano(soup, name: str) -> str:
     return el.get("value", "") or ""
 
 
-def _parse_data_cronograma(dia: str) -> dict:
+def _parse_schedule_date(day: str) -> dict:
     """Extrai datas/horários de strings do cronograma do plano."""
-    dia = (dia or "").strip()
+    day = (day or "").strip()
     out = {
-        "dia_raw": dia,
-        "data_inicio": None,
-        "data_fim": None,
-        "hora_inicio": None,
-        "hora_fim": None,
-        "autoestudo": False,
+        "day_raw": day,
+        "start_date": None,
+        "end_date": None,
+        "start_time": None,
+        "end_time": None,
+        "self_study": False,
     }
-    if not dia or dia == "-":
+    if not day or day == "-":
         return out
-    if re.search(r"autoestudo", dia, re.I):
-        out["autoestudo"] = True
+    if re.search(r"autoestudo", day, re.I):
+        out["self_study"] = True
         return out
     # 05/10/2026 - 13/12/2026  |  14/10/2026 19:00 - 21:00  |  28/07/2026 19:00 - 20:30
     m_range = re.match(
-        r"^(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})$", dia
+        r"^(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})$", day
     )
     if m_range:
-        out["data_inicio"], out["data_fim"] = m_range.group(1), m_range.group(2)
+        out["start_date"], out["end_date"] = m_range.group(1), m_range.group(2)
         return out
     m_hora = re.match(
-        r"^(\d{2}/\d{2}/\d{4})\s+(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$", dia
+        r"^(\d{2}/\d{2}/\d{4})\s+(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})$", day
     )
     if m_hora:
-        out["data_inicio"] = m_hora.group(1)
-        out["data_fim"] = m_hora.group(1)
-        out["hora_inicio"] = m_hora.group(2)
-        out["hora_fim"] = m_hora.group(3)
+        out["start_date"] = m_hora.group(1)
+        out["end_date"] = m_hora.group(1)
+        out["start_time"] = m_hora.group(2)
+        out["end_time"] = m_hora.group(3)
         return out
-    m_data = re.match(r"^(\d{2}/\d{2}/\d{4})", dia)
+    m_data = re.match(r"^(\d{2}/\d{2}/\d{4})", day)
     if m_data:
-        out["data_inicio"] = m_data.group(1)
-        out["data_fim"] = m_data.group(1)
+        out["start_date"] = m_data.group(1)
+        out["end_date"] = m_data.group(1)
     return out
 
 
@@ -661,7 +668,7 @@ def list_plan_schedule(session: Session, dof: str) -> list[dict]:
         data={"action": "getCronograma", "dof": dof},
     )
     soup = _soup(resp.text)
-    itens = []
+    items = []
     for tr in soup.find_all("tr"):
         tds = tr.find_all("td")
         if len(tds) < 6:
@@ -671,20 +678,20 @@ def list_plan_schedule(session: Session, dof: str) -> list[dict]:
         if not m_ord:
             continue
         # conteúdo pode ter <br/>
-        conteudo = tds[4].get_text("\n", strip=True)
-        atividade = tds[5].get_text("\n", strip=True)
-        dia = re.sub(r"\s+", " ", tds[1].get_text()).strip()
+        content = tds[4].get_text("\n", strip=True)
+        activity = tds[5].get_text("\n", strip=True)
+        day = re.sub(r"\s+", " ", tds[1].get_text()).strip()
         item = {
-            "ordem":      int(m_ord.group(0)),
-            "dia":        dia,
-            "dia_semana": re.sub(r"\s+", " ", tds[2].get_text()).strip(),
-            "tipo":       re.sub(r"\s+", " ", tds[3].get_text()).strip(),
-            "conteudo":   conteudo,
-            "atividade":  atividade,
+            "order":      int(m_ord.group(0)),
+            "day":        day,
+            "weekday": re.sub(r"\s+", " ", tds[2].get_text()).strip(),
+            "kind":       re.sub(r"\s+", " ", tds[3].get_text()).strip(),
+            "content":   content,
+            "atividade":  activity,
         }
-        item.update(_parse_data_cronograma(dia))
-        itens.append(item)
-    return itens
+        item.update(_parse_schedule_date(day))
+        items.append(item)
+    return items
 
 
 def list_plan_units(session: Session, dof: str) -> list[dict]:
@@ -698,20 +705,20 @@ def list_plan_units(session: Session, dof: str) -> list[dict]:
         data={"action": "getUnidadesDeEnsino", "dof": dof},
     )
     soup = _soup(resp.text)
-    itens = []
+    items = []
     for tr in soup.find_all("tr"):
         tds = tr.find_all("td")
         if len(tds) < 3:
             continue
-        ordem = re.sub(r"\s+", " ", tds[0].get_text()).strip()
-        if not ordem.isdigit():
+        order = re.sub(r"\s+", " ", tds[0].get_text()).strip()
+        if not order.isdigit():
             continue
-        itens.append({
-            "ordem":     int(ordem),
-            "nome":      re.sub(r"\s+", " ", tds[1].get_text()).strip(),
-            "descricao": tds[2].get_text("\n", strip=True),
+        items.append({
+            "order":     int(order),
+            "name":      re.sub(r"\s+", " ", tds[1].get_text()).strip(),
+            "description": tds[2].get_text("\n", strip=True),
         })
-    return itens
+    return items
 
 
 def list_plan_bibliographies(session: Session, dof: str) -> list[dict]:
@@ -726,21 +733,21 @@ def list_plan_bibliographies(session: Session, dof: str) -> list[dict]:
         data={"action": "getBibliografias", "dof": dof},
     )
     soup = _soup(resp.text)
-    itens = []
+    items = []
     for tr in soup.find_all("tr"):
         tds = tr.find_all("td")
         if len(tds) < 2:
             continue
-        referencia = re.sub(r"\s+", " ", tds[0].get_text()).strip()
-        tipo = re.sub(r"\s+", " ", tds[1].get_text()).strip()
-        if not referencia or referencia.lower().startswith("referência"):
+        reference = re.sub(r"\s+", " ", tds[0].get_text()).strip()
+        kind = re.sub(r"\s+", " ", tds[1].get_text()).strip()
+        if not reference or reference.lower().startswith("referência"):
             continue
-        if tipo.lower() not in ("básica", "basica", "complementar"):
+        if kind.lower() not in ("básica", "basica", "complementar"):
             # evita linhas de metadados
-            if "básic" not in tipo.lower() and "complement" not in tipo.lower():
+            if "básic" not in kind.lower() and "complement" not in kind.lower():
                 continue
-        itens.append({"referencia": referencia, "tipo": tipo})
-    return itens
+        items.append({"reference": reference, "kind": kind})
+    return items
 
 
 def list_plan_assessments(session: Session, dof: str) -> list[dict]:
@@ -754,23 +761,23 @@ def list_plan_assessments(session: Session, dof: str) -> list[dict]:
         data={"action": "getAvaliacoes", "dof": dof},
     )
     soup = _soup(resp.text)
-    itens = []
+    items = []
     for tr in soup.find_all("tr"):
         tds = tr.find_all("td")
         if len(tds) < 4:
             continue
-        tipo = re.sub(r"\s+", " ", tds[0].get_text()).strip()
-        if not tipo or tipo.lower().startswith("tipo"):
+        kind = re.sub(r"\s+", " ", tds[0].get_text()).strip()
+        if not kind or kind.lower().startswith("kind"):
             continue
-        itens.append({
-            "tipo":          tipo,
-            "nome":          re.sub(r"\s+", " ", tds[1].get_text()).strip(),
-            "peso":          re.sub(r"\s+", " ", tds[2].get_text()).strip(),
-            "descritivo":    tds[3].get_text("\n", strip=True),
-            "data_inicial":  re.sub(r"\s+", " ", tds[4].get_text()).strip() if len(tds) > 4 else "",
-            "data_final":    re.sub(r"\s+", " ", tds[5].get_text()).strip() if len(tds) > 5 else "",
+        items.append({
+            "kind":          kind,
+            "name":          re.sub(r"\s+", " ", tds[1].get_text()).strip(),
+            "weight":          re.sub(r"\s+", " ", tds[2].get_text()).strip(),
+            "details":    tds[3].get_text("\n", strip=True),
+            "start_date":  re.sub(r"\s+", " ", tds[4].get_text()).strip() if len(tds) > 4 else "",
+            "end_date":    re.sub(r"\s+", " ", tds[5].get_text()).strip() if len(tds) > 5 else "",
         })
-    return itens
+    return items
 
 
 def get_teaching_plan(session: Session, dof: str) -> dict:
@@ -793,31 +800,32 @@ def get_teaching_plan(session: Session, dof: str) -> dict:
     )
     soup = _soup(resp.text)
     h2 = soup.find("h2")
-    disciplina = re.sub(r"\s+", " ", h2.get_text()).strip() if h2 else ""
+    discipline = re.sub(r"\s+", " ", h2.get_text()).strip() if h2 else ""
     # fallback: metadados na página
-    if not disciplina:
+    if not discipline:
         for tr in soup.find_all("tr"):
             tds = tr.find_all("td")
             if len(tds) >= 2 and "componente" in tds[0].get_text().lower():
-                disciplina = re.sub(r"\s+", " ", tds[1].get_text()).strip()
+                discipline = re.sub(r"\s+", " ", tds[1].get_text()).strip()
                 break
 
     return {
         "dof":             str(dof),
-        "disciplina":      disciplina,
-        "objetivo_geral":  _campo_plano(soup, "objetivoGeral"),
-        "justificativa":   _campo_plano(soup, "justificativa"),
-        "metodologia":     _campo_plano(soup, "metodologiaPEA"),
-        "avaliacao":       _campo_plano(soup, "avaliacaoPEA"),
-        "unidades_texto":  _campo_plano(soup, "unidadesEnsinoPEA"),
-        "unidades":        list_plan_units(session, dof),
-        "cronograma":      list_plan_schedule(session, dof),
-        "bibliografias":   list_plan_bibliographies(session, dof),
-        "avaliacoes":      list_plan_assessments(session, dof),
+        "discipline":      discipline,
+        "general_objective":  _plan_field(soup, "objetivoGeral"),
+        "rationale":   _plan_field(soup, "justificativa"),
+        "methodology":     _plan_field(soup, "metodologiaPEA"),
+        "assessment":       _plan_field(soup, "avaliacaoPEA"),
+        "units_text":  _plan_field(soup, "unidadesEnsinoPEA"),
+        "units":        list_plan_units(session, dof),
+        "schedule":      list_plan_schedule(session, dof),
+        "bibliographies":   list_plan_bibliographies(session, dof),
+        "assessments":      list_plan_assessments(session, dof),
     }
 
 
-def analyze_plan_trail(session: Session, dof: str, *, incluir_atividades: bool = False) -> dict:
+@deprecated_params(incluir_atividades="include_activities")
+def analyze_plan_trail(session: Session, dof: str, *, include_activities: bool = False) -> dict:
     """Compara (somente leitura) o plano de ensino com a trilha atual no Moodle.
 
     Não cria nem altera seções/atividades. Usa o plano como fonte e a estrutura
@@ -834,94 +842,94 @@ def analyze_plan_trail(session: Session, dof: str, *, incluir_atividades: bool =
     """
     from . import moodle as moodle_mod
 
-    plano = get_teaching_plan(session, dof)
-    ms, course_id = moodle_mod.abrir_curso(session, dof)
-    trilha = moodle_mod.obter_estrutura_curso(
-        ms, course_id, incluir_atividades=incluir_atividades
+    plan_doc = get_teaching_plan(session, dof)
+    ms, course_id = moodle_mod.open_course(session, dof)
+    trail = moodle_mod.get_course_structure(
+        ms, course_id, include_activities=include_activities
     )
 
     datas_plano = sorted({
-        c["data_inicio"] for c in plano["cronograma"]
-        if c.get("data_inicio")
+        c["start_date"] for c in plan_doc["schedule"]
+        if c.get("start_date")
     })
     datas_trilha = sorted({
-        s.get("data") for s in trilha["secoes"] if s.get("data")
+        s.get("data") for s in trail["sections"] if s.get("data")
     })
 
     return {
         "dof": dof,
-        "plano": plano,
-        "trilha": trilha,
-        "resumo": {
-            "n_unidades_plano": len(plano["unidades"]),
-            "n_cronograma_plano": len(plano["cronograma"]),
-            "n_bibliografias": len(plano["bibliografias"]),
-            "n_avaliacoes_plano": len(plano["avaliacoes"]),
-            "n_secoes_moodle": trilha["n_secoes"],
-            "padrao_trilha": trilha["padrao"],
-            "datas_plano": datas_plano,
-            "datas_trilha": datas_trilha,
-            "datas_so_no_plano": sorted(set(datas_plano) - set(datas_trilha)),
-            "datas_so_na_trilha": sorted(set(datas_trilha) - set(datas_plano)),
+        "plan": plan_doc,
+        "trail": trail,
+        "summary": {
+            "n_plan_units": len(plan_doc["units"]),
+            "n_plan_schedule": len(plan_doc["schedule"]),
+            "n_bibliographies": len(plan_doc["bibliographies"]),
+            "n_plan_assessments": len(plan_doc["assessments"]),
+            "n_moodle_sections": trail["n_sections"],
+            "trail_pattern": trail["pattern"],
+            "plan_dates": datas_plano,
+            "trail_dates": datas_trilha,
+            "dates_only_in_plan": sorted(set(datas_plano) - set(datas_trilha)),
+            "dates_only_in_trail": sorted(set(datas_trilha) - set(datas_plano)),
         },
     }
 
 
-def _detectar_padrao_plano(
-    plano: dict,
+def _detect_plan_pattern(
+    plan_doc: dict,
     *,
-    padrao: str | None = None,
-    trilha: dict | None = None,
+    pattern: str | None = None,
+    trail: dict | None = None,
 ) -> str:
     """Resolve o template da trilha: ead_semanas | presencial_aulas."""
-    if padrao in ("ead_semanas", "presencial_aulas"):
-        return padrao
-    if trilha and trilha.get("padrao") in ("ead_semanas", "presencial_aulas"):
-        return trilha["padrao"]
-    disc = (plano.get("disciplina") or "").upper()
+    if pattern in ("ead_weeks", "in_person_lessons"):
+        return pattern
+    if trail and trail.get("pattern") in ("ead_weeks", "in_person_lessons"):
+        return trail["pattern"]
+    disc = (plan_doc.get("discipline") or "").upper()
     if "EAD" in disc:
-        return "ead_semanas"
+        return "ead_weeks"
     # Heurística: muitos encontros datados → presencial
     datados = [
-        c for c in plano.get("cronograma", [])
-        if c.get("data_inicio") and not c.get("autoestudo")
-        and c.get("data_inicio") == c.get("data_fim")
+        c for c in plan_doc.get("schedule", [])
+        if c.get("start_date") and not c.get("self_study")
+        and c.get("start_date") == c.get("end_date")
     ]
     if len(datados) >= 3:
-        return "presencial_aulas"
-    return "ead_semanas"
+        return "in_person_lessons"
+    return "ead_weeks"
 
 
-def _inferir_semanas_por_unidade(trilha: dict | None, n_unidades: int) -> tuple[list[int], list[list[str]]] | tuple[None, None]:
+def _infer_weeks_per_unit(trail: dict | None, n_unidades: int) -> tuple[list[int], list[list[str]]] | tuple[None, None]:
     """Infere semanas por unidade e nomes das seções já existentes.
 
     Returns:
         (contagens, nomes_por_unidade) ou (None, None).
     """
-    if not trilha or n_unidades <= 0:
+    if not trail or n_unidades <= 0:
         return None, None
-    secoes = trilha.get("secoes") or []
+    sections = trail.get("sections") or []
     grupos: list[list[str]] = []
-    atual: list[str] = []
+    current: list[str] = []
     contando = False
-    for s in secoes:
-        papel = s.get("papel")
-        if papel == "unidade":
+    for s in sections:
+        role = s.get("role")
+        if role == "unit":
             if contando:
-                grupos.append(atual)
+                grupos.append(current)
             contando = True
-            atual = []
-        elif papel == "semana" and contando:
-            atual.append(s.get("nome") or "")
-        elif papel in ("avaliacao", "apoio", "forum") and contando:
-            grupos.append(atual)
+            current = []
+        elif role == "week" and contando:
+            current.append(s.get("name") or "")
+        elif role in ("assessment", "support", "forum") and contando:
+            grupos.append(current)
             contando = False
-            atual = []
+            current = []
     if contando:
-        grupos.append(atual)
+        grupos.append(current)
     if len(grupos) == n_unidades and all(len(g) > 0 for g in grupos):
         return [len(g) for g in grupos], grupos
-    n_sem = sum(1 for s in secoes if s.get("papel") == "semana")
+    n_sem = sum(1 for s in sections if s.get("role") == "week")
     if n_sem > 0 and n_unidades > 0:
         base, resto = divmod(n_sem, n_unidades)
         if base > 0:
@@ -930,19 +938,19 @@ def _inferir_semanas_por_unidade(trilha: dict | None, n_unidades: int) -> tuple[
     return None, None
 
 
-def _formato_aula_existente(trilha: dict | None) -> str:
+def _existing_lesson_format(trail: dict | None) -> str:
     """Retorna 'numerada' se o curso usa 'Aula N - data', senão 'simples'."""
-    if not trilha:
-        return "simples"
-    for s in trilha.get("secoes") or []:
-        if re.search(r"(?i)^aula\s+\d+\s*-", s.get("nome") or ""):
-            return "numerada"
-    return "simples"
+    if not trail:
+        return "plain"
+    for s in trail.get("sections") or []:
+        if re.search(r"(?i)^aula\s+\d+\s*-", s.get("name") or ""):
+            return "numbered"
+    return "plain"
 
 
-def _heuristica_tipo_atividade(texto: str) -> str | None:
+def _guess_activity_type(text: str) -> str | None:
     """Sugere tipo Moodle a partir do texto do plano. None = sem sugestão clara."""
-    t = (texto or "").lower()
+    t = (text or "").lower()
     if not t.strip():
         return None
     if re.search(r"\b(prova|question[aá]rio|quiz|objetiva)\b", t):
@@ -958,12 +966,13 @@ def _heuristica_tipo_atividade(texto: str) -> str | None:
     return None
 
 
+@deprecated_params(plano="plan_doc", padrao="pattern", semanas_por_unidade="weeks_per_unit", trilha="trail")
 def plan_sections_from_plan(
-    plano: dict,
+    plan_doc: dict,
     *,
-    padrao: str | None = None,
-    semanas_por_unidade: list[int] | None = None,
-    trilha: dict | None = None,
+    pattern: str | None = None,
+    weeks_per_unit: list[int] | None = None,
+    trail: dict | None = None,
 ) -> list[dict]:
     """Monta a lista desejada de seções Moodle a partir do plano (sem HTTP).
 
@@ -978,109 +987,109 @@ def plan_sections_from_plan(
         list[dict]: [{nome, papel, data, unidade_ordem, semana_rotulo,
                       fonte, conteudo, atividade, ordem_cronograma}]
     """
-    padrao = _detectar_padrao_plano(plano, padrao=padrao, trilha=trilha)
-    secoes: list[dict] = []
+    pattern = _detect_plan_pattern(plan_doc, pattern=pattern, trail=trail)
+    sections: list[dict] = []
 
-    def add(nome, papel, **extra):
+    def add(name, role, **extra):
         item = {
-            "nome": nome,
-            "papel": papel,
+            "name": name,
+            "role": role,
             "data": extra.get("data"),
-            "unidade_ordem": extra.get("unidade_ordem"),
-            "semana_rotulo": extra.get("semana_rotulo"),
-            "fonte": extra.get("fonte", "template"),
-            "conteudo": extra.get("conteudo"),
-            "atividade": extra.get("atividade"),
-            "ordem_cronograma": extra.get("ordem_cronograma"),
+            "unit_order": extra.get("unit_order"),
+            "week_label": extra.get("week_label"),
+            "source": extra.get("source", "template"),
+            "content": extra.get("content"),
+            "atividade": extra.get("activity"),
+            "schedule_order": extra.get("schedule_order"),
         }
-        secoes.append(item)
+        sections.append(item)
 
-    add("Apresentação", "apresentacao")
+    add("Apresentação", "presentation")
 
-    if padrao == "presencial_aulas":
-        add("Plano de Ensino", "plano")
+    if pattern == "in_person_lessons":
+        add("Plano de Ensino", "plan")
         add("Material Didático", "material")
-        fmt = _formato_aula_existente(trilha)
+        fmt = _existing_lesson_format(trail)
         aula_n = 0
-        for c in plano.get("cronograma") or []:
-            if c.get("autoestudo"):
+        for c in plan_doc.get("schedule") or []:
+            if c.get("self_study"):
                 continue
-            data = c.get("data_inicio")
+            data = c.get("start_date")
             # só encontros de um dia (não intervalos longos de autoestudo)
-            if not data or c.get("data_inicio") != c.get("data_fim"):
+            if not data or c.get("start_date") != c.get("end_date"):
                 # intervalo multiperíodo → seção não presencial opcional
-                if data and c.get("data_fim") and c.get("data_inicio") != c.get("data_fim"):
-                    tipo = (c.get("tipo") or "").lower()
-                    if "não presencial" in tipo or "nao presencial" in tipo:
+                if data and c.get("end_date") and c.get("start_date") != c.get("end_date"):
+                    kind = (c.get("kind") or "").lower()
+                    if "não presencial" in kind or "nao presencial" in kind:
                         continue  # conteúdo embutido nas aulas; não gera seção
                 continue
             aula_n += 1
-            if fmt == "numerada":
-                nome = f"Aula {aula_n} - {data}"
+            if fmt == "numbered":
+                name = f"Aula {aula_n} - {data}"
             else:
-                nome = f"Aula - {data}"
+                name = f"Aula - {data}"
             add(
-                nome, "aula",
+                name, "lesson",
                 data=data,
                 fonte="cronograma",
-                conteudo=c.get("conteudo"),
-                atividade=c.get("atividade"),
-                ordem_cronograma=c.get("ordem"),
+                content=c.get("content"),
+                activity=c.get("activity"),
+                ordem_cronograma=c.get("order"),
             )
         # Avaliações
         tem_a2 = any(
-            (a.get("tipo") or "").upper() == "A2" or "exame" in (a.get("nome") or "").lower()
-            for a in (plano.get("avaliacoes") or [])
+            (a.get("kind") or "").upper() == "A2" or "exame" in (a.get("name") or "").lower()
+            for a in (plan_doc.get("assessments") or [])
         )
-        if tem_a2 or any("exame" in (c.get("conteudo") or "").lower() for c in plano.get("cronograma") or []):
-            add("Exame Final | A2", "avaliacao", fonte="avaliacoes")
+        if tem_a2 or any("exame" in (c.get("content") or "").lower() for c in plan_doc.get("schedule") or []):
+            add("Exame Final | A2", "assessment", fonte="avaliacoes")
         else:
-            add("Avaliações", "avaliacao", fonte="avaliacoes")
+            add("Avaliações", "assessment", fonte="avaliacoes")
 
     else:  # ead_semanas
-        unidades = plano.get("unidades") or []
+        unidades = plan_doc.get("units") or []
         n_u = len(unidades)
         nomes_inferidos = None
-        semanas = semanas_por_unidade
+        semanas = weeks_per_unit
         if semanas is None:
-            semanas, nomes_inferidos = _inferir_semanas_por_unidade(trilha, n_u)
+            semanas, nomes_inferidos = _infer_weeks_per_unit(trail, n_u)
         if n_u == 0:
             raise ValueError(
-                "Plano EAD sem unidades cadastradas; não é possível montar a trilha."
+                "EAD plan has no units; the trail cannot be built."
             )
         if not semanas or len(semanas) != n_u:
             raise ValueError(
-                "Para EAD informe semanas_por_unidade (ex. [2, 3]) ou use um curso "
-                "Moodle que já tenha seções Semana sob cada Unidade para inferir."
+                "For EAD pass weeks_per_unit (for example [2, 3]) or use a Moodle "
+                "course that already has Week sections under each Unit so the counts can be inferred."
             )
         # Preferir nomes de unidade já existentes na trilha
         unidades_exist = [
-            s.get("nome") for s in (trilha or {}).get("secoes") or []
-            if s.get("papel") == "unidade"
+            s.get("name") for s in (trail or {}).get("sections") or []
+            if s.get("role") == "unit"
         ]
         crono = [
-            c for c in (plano.get("cronograma") or [])
-            if not c.get("autoestudo")
+            c for c in (plan_doc.get("schedule") or [])
+            if not c.get("self_study")
         ]
-        encontros = [
+        meetings = [
             c for c in crono
-            if "presencial" in (c.get("tipo") or "").lower()
-            and c.get("data_inicio") == c.get("data_fim")
+            if "presencial" in (c.get("kind") or "").lower()
+            and c.get("start_date") == c.get("end_date")
         ]
         semana_global = 1
         for i, u in enumerate(unidades):
-            ordem_u = u.get("ordem", i + 1)
-            nome_u = (u.get("nome") or f"Unidade {ordem_u}").strip()
+            ordem_u = u.get("order", i + 1)
+            nome_u = (u.get("name") or f"Unidade {ordem_u}").strip()
             if i < len(unidades_exist) and unidades_exist[i]:
                 nome_secao_u = unidades_exist[i]
             else:
                 nome_secao_u = f"UNIDADE {ordem_u} | {nome_u.upper()}"
             add(
                 nome_secao_u,
-                "unidade",
+                "unit",
                 unidade_ordem=ordem_u,
                 fonte="unidades",
-                conteudo=u.get("descricao"),
+                content=u.get("description"),
             )
             n_sem = semanas[i]
             labels = None
@@ -1091,32 +1100,33 @@ def plan_sections_from_plan(
                     rotulo = labels[j]
                 else:
                     rotulo = f"Semana {semana_global}"
-                c_ref = encontros[min(i, len(encontros) - 1)] if encontros else (crono[0] if crono else None)
+                c_ref = meetings[min(i, len(meetings) - 1)] if meetings else (crono[0] if crono else None)
                 add(
-                    rotulo, "semana",
+                    rotulo, "week",
                     unidade_ordem=ordem_u,
                     semana_rotulo=rotulo,
                     fonte="semanas_por_unidade",
-                    conteudo=(c_ref or {}).get("conteudo"),
-                    atividade=(c_ref or {}).get("atividade"),
-                    ordem_cronograma=(c_ref or {}).get("ordem"),
-                    data=(c_ref or {}).get("data_inicio") if j == 0 and c_ref and c_ref.get("data_inicio") == c_ref.get("data_fim") else None,
+                    content=(c_ref or {}).get("content"),
+                    activity=(c_ref or {}).get("activity"),
+                    ordem_cronograma=(c_ref or {}).get("order"),
+                    data=(c_ref or {}).get("start_date") if j == 0 and c_ref and c_ref.get("start_date") == c_ref.get("end_date") else None,
                 )
                 semana_global += 1
 
-        add("Exame Final | A2", "avaliacao", fonte="avaliacoes")
-        add("APOIO PEDAGÓGICO", "apoio", fonte="template")
+        add("Exame Final | A2", "assessment", fonte="avaliacoes")
+        add("APOIO PEDAGÓGICO", "support", fonte="template")
         add("Tira-dúvidas", "forum", fonte="template")
-        add("Tutoriais", "apoio", fonte="template")
+        add("Tutoriais", "support", fonte="template")
 
-    return secoes
+    return sections
 
 
+@deprecated_params(plano="plan_doc", secoes_planejadas="planned_sections", padrao="pattern")
 def plan_activities_from_plan(
-    plano: dict,
-    secoes_planejadas: list[dict],
+    plan_doc: dict,
+    planned_sections: list[dict],
     *,
-    padrao: str | None = None,
+    pattern: str | None = None,
 ) -> list[dict]:
     """Sugere atividades Moodle a partir do plano e das seções planejadas.
 
@@ -1125,123 +1135,124 @@ def plan_activities_from_plan(
     Returns:
         list[dict]: [{secao_nome, tipo, nome, intro, fonte, ordem_cronograma}]
     """
-    padrao = padrao or _detectar_padrao_plano(plano)
+    pattern = pattern or _detect_plan_pattern(plan_doc)
     atividades: list[dict] = []
 
     # Fórum de apresentação
-    for s in secoes_planejadas:
-        if s["papel"] == "apresentacao":
+    for s in planned_sections:
+        if s["role"] == "presentation":
             atividades.append({
-                "secao_nome": s["nome"],
-                "tipo": "hsuforum",
-                "nome": "Fórum de apresentação",
+                "section_name": s["name"],
+                "kind": "hsuforum",
+                "name": "Fórum de apresentação",
                 "intro": "Apresente-se à turma.",
-                "fonte": "template",
-                "ordem_cronograma": None,
+                "source": "template",
+                "schedule_order": None,
             })
             break
 
     # Material didático: pasta
-    for s in secoes_planejadas:
-        if s["papel"] == "material":
+    for s in planned_sections:
+        if s["role"] == "material":
             atividades.append({
-                "secao_nome": s["nome"],
-                "tipo": "folder",
-                "nome": "Material Didático",
+                "section_name": s["name"],
+                "kind": "folder",
+                "name": "Material Didático",
                 "intro": "Arquivos de apoio da disciplina.",
-                "fonte": "template",
-                "ordem_cronograma": None,
+                "source": "template",
+                "schedule_order": None,
             })
             break
 
     # Por seção de aula/semana: heurística no texto
-    for s in secoes_planejadas:
-        if s["papel"] not in ("aula", "semana"):
+    for s in planned_sections:
+        if s["role"] not in ("lesson", "week"):
             continue
-        texto = " ".join(filter(None, [s.get("atividade"), s.get("conteudo")]))
-        tipo = _heuristica_tipo_atividade(texto)
-        if not tipo:
+        text = " ".join(filter(None, [s.get("activity"), s.get("content")]))
+        kind = _guess_activity_type(text)
+        if not kind:
             # padrão suave: pasta de material da aula
-            tipo = "folder"
-            nome = f"Material — {s['nome']}"
+            kind = "folder"
+            name = f"Material — {s['name']}"
         else:
-            if tipo == "quiz":
-                nome = f"Questionário — {s['nome']}"
-            elif tipo == "assign":
-                nome = f"Atividade — {s['nome']}"
-            elif tipo == "hsuforum":
-                nome = f"Fórum — {s['nome']}"
-            elif tipo == "url":
-                nome = f"Webconferência — {s['nome']}"
+            if kind == "quiz":
+                name = f"Questionário — {s['name']}"
+            elif kind == "assign":
+                name = f"Atividade — {s['name']}"
+            elif kind == "hsuforum":
+                name = f"Fórum — {s['name']}"
+            elif kind == "url":
+                name = f"Webconferência — {s['name']}"
             else:
-                nome = f"Material — {s['nome']}"
+                name = f"Material — {s['name']}"
         atividades.append({
-            "secao_nome": s["nome"],
-            "tipo": tipo,
-            "nome": nome[:200],
-            "intro": (s.get("conteudo") or "")[:2000],
-            "fonte": "cronograma" if s.get("ordem_cronograma") else "heuristica",
-            "ordem_cronograma": s.get("ordem_cronograma"),
+            "section_name": s["name"],
+            "kind": kind,
+            "name": name[:200],
+            "intro": (s.get("content") or "")[:2000],
+            "source": "cronograma" if s.get("schedule_order") else "heuristica",
+            "schedule_order": s.get("schedule_order"),
         })
 
     # Avaliações do plano → assign/quiz
-    for a in plano.get("avaliacoes") or []:
-        secao_aval = next((s for s in secoes_planejadas if s["papel"] == "avaliacao"), None)
+    for a in plan_doc.get("assessments") or []:
+        secao_aval = next((s for s in planned_sections if s["role"] == "assessment"), None)
         if not secao_aval:
             continue
-        desc = (a.get("descritivo") or "") + " " + (a.get("nome") or "")
-        tipo = _heuristica_tipo_atividade(desc) or "assign"
-        if tipo == "url":
-            tipo = "assign"
+        desc = (a.get("details") or "") + " " + (a.get("name") or "")
+        kind = _guess_activity_type(desc) or "assign"
+        if kind == "url":
+            kind = "assign"
         atividades.append({
-            "secao_nome": secao_aval["nome"],
-            "tipo": tipo,
-            "nome": a.get("nome") or a.get("tipo") or "Avaliação",
-            "intro": a.get("descritivo") or "",
-            "fonte": "avaliacoes",
-            "ordem_cronograma": None,
+            "section_name": secao_aval["name"],
+            "kind": kind,
+            "name": a.get("name") or a.get("kind") or "Avaliação",
+            "intro": a.get("details") or "",
+            "source": "avaliacoes",
+            "schedule_order": None,
         })
 
     # Fórum tira-dúvidas
-    for s in secoes_planejadas:
-        if s["papel"] == "forum" or "tira" in s["nome"].lower():
+    for s in planned_sections:
+        if s["role"] == "forum" or "tira" in s["name"].lower():
             atividades.append({
-                "secao_nome": s["nome"],
-                "tipo": "hsuforum",
-                "nome": "Tira-dúvidas",
+                "section_name": s["name"],
+                "kind": "hsuforum",
+                "name": "Tira-dúvidas",
                 "intro": "Canal para dúvidas da disciplina.",
-                "fonte": "template",
-                "ordem_cronograma": None,
+                "source": "template",
+                "schedule_order": None,
             })
             break
 
     return atividades
 
 
-def _match_secao_planejada(desejada: dict, existentes: list[dict]) -> dict | None:
+def _match_planned_section(wanted: dict, existing: list[dict]) -> dict | None:
     """Encontra seção Moodle correspondente à planejada."""
-    nome_d = (desejada.get("nome") or "").strip().lower()
-    data_d = desejada.get("data")
-    for s in existentes:
-        if data_d and s.get("data") == data_d and desejada.get("papel") == "aula":
+    nome_d = (wanted.get("name") or "").strip().lower()
+    data_d = wanted.get("data")
+    for s in existing:
+        if data_d and s.get("data") == data_d and wanted.get("role") == "lesson":
             return s
-        nome_e = (s.get("nome") or "").strip().lower()
+        nome_e = (s.get("name") or "").strip().lower()
         if nome_e == nome_d:
             return s
         # match parcial para unidade/semana
-        if desejada.get("papel") in ("unidade", "semana", "avaliacao", "apresentacao", "plano", "material", "apoio", "forum"):
+        if wanted.get("role") in ("unit", "week", "assessment", "presentation", "plan", "material", "support", "forum"):
             if nome_d and (nome_d in nome_e or nome_e in nome_d):
                 return s
     return None
 
 
+@deprecated_params(incluir_atividades="include_activities", padrao="pattern", semanas_por_unidade="weeks_per_unit")
 def plan_trail_sync(
     session: Session,
     dof: str,
     *,
-    incluir_atividades: bool = False,
-    padrao: str | None = None,
-    semanas_por_unidade: list[int] | None = None,
+    include_activities: bool = False,
+    pattern: str | None = None,
+    weeks_per_unit: list[int] | None = None,
 ) -> dict:
     """Calcula o diff plano × Moodle sem alterar nada.
 
@@ -1252,81 +1263,81 @@ def plan_trail_sync(
     """
     from . import moodle as moodle_mod
 
-    plano = get_teaching_plan(session, dof)
-    ms, course_id = moodle_mod.abrir_curso(session, dof)
-    trilha = moodle_mod.obter_estrutura_curso(
-        ms, course_id, incluir_atividades=incluir_atividades
+    plan_doc = get_teaching_plan(session, dof)
+    ms, course_id = moodle_mod.open_course(session, dof)
+    trail = moodle_mod.get_course_structure(
+        ms, course_id, include_activities=include_activities
     )
 
-    padrao_res = _detectar_padrao_plano(plano, padrao=padrao, trilha=trilha)
-    secoes_planejadas = plan_sections_from_plan(
-        plano,
-        padrao=padrao_res,
-        semanas_por_unidade=semanas_por_unidade,
-        trilha=trilha,
+    resolved_pattern = _detect_plan_pattern(plan_doc, pattern=pattern, trail=trail)
+    planned_sections = plan_sections_from_plan(
+        plan_doc,
+        pattern=resolved_pattern,
+        weeks_per_unit=weeks_per_unit,
+        trail=trail,
     )
 
-    existentes = trilha.get("secoes") or []
-    criar, atualizar, ignorar = [], [], []
-    for desejada in secoes_planejadas:
-        match = _match_secao_planejada(desejada, existentes)
+    existing = trail.get("sections") or []
+    to_create, to_update, to_skip = [], [], []
+    for wanted in planned_sections:
+        match = _match_planned_section(wanted, existing)
         if not match:
-            criar.append({**desejada, "acao": "criar"})
-        elif (match.get("nome") or "").strip() != (desejada.get("nome") or "").strip():
-            atualizar.append({
-                **desejada,
-                "acao": "atualizar",
+            to_create.append({**wanted, "action": "create"})
+        elif (match.get("name") or "").strip() != (wanted.get("name") or "").strip():
+            to_update.append({
+                **wanted,
+                "action": "update",
                 "section_id": match.get("section_id"),
-                "nome_atual": match.get("nome"),
+                "current_name": match.get("name"),
             })
-            ignorar.append({  # já existe; rename é opcional no sync
-                **desejada,
-                "acao": "existe",
+            to_skip.append({  # já existe; rename é opcional no sync
+                **wanted,
+                "action": "exists",
                 "section_id": match.get("section_id"),
-                "nome_atual": match.get("nome"),
+                "current_name": match.get("name"),
             })
         else:
-            ignorar.append({
-                **desejada,
-                "acao": "ignorar",
+            to_skip.append({
+                **wanted,
+                "action": "skip",
                 "section_id": match.get("section_id"),
-                "nome_atual": match.get("nome"),
+                "current_name": match.get("name"),
             })
 
     atividades_planejadas = plan_activities_from_plan(
-        plano, secoes_planejadas, padrao=padrao_res
-    ) if incluir_atividades else []
+        plan_doc, planned_sections, pattern=resolved_pattern
+    ) if include_activities else []
 
     # index atividades existentes por seção
     ativ_por_secao: dict[str, list] = {}
-    for s in existentes:
-        ativ_por_secao[s.get("nome", "")] = s.get("atividades") or []
+    for s in existing:
+        ativ_por_secao[s.get("name", "")] = s.get("activities") or []
 
     ativ_criar, ativ_ignorar = [], []
     for a in atividades_planejadas:
         # resolve seção destino (nome planejado ou match)
-        secao_match = _match_secao_planejada(
-            {"nome": a["secao_nome"], "papel": "outro", "data": None},
-            existentes,
+        secao_match = _match_planned_section(
+            {"name": a["section_name"], "role": "other", "data": None},
+            existing,
         )
         existentes_ativ = []
         if secao_match:
-            existentes_ativ = secao_match.get("atividades") or ativ_por_secao.get(secao_match.get("nome", ""), [])
-        nome_l = (a.get("nome") or "").lower()
+            existentes_ativ = secao_match.get("activities") or ativ_por_secao.get(secao_match.get("name", ""), [])
+        nome_l = (a.get("name") or "").lower()
         found = None
         for ea in existentes_ativ:
-            if nome_l and nome_l in (ea.get("nome") or "").lower():
+            if nome_l and nome_l in (ea.get("name") or "").lower():
                 found = ea
                 break
-            if a.get("tipo") and ea.get("tipo") == a["tipo"] and nome_l[:20] in (ea.get("nome") or "").lower():
+            if a.get("kind") and ea.get("activity_type") == a["kind"] and nome_l[:20] in (ea.get("name") or "").lower():
                 found = ea
                 break
         if found:
-            ativ_ignorar.append({**a, "acao": "ignorar", "activity_id": found.get("activity_id")})
+            ativ_ignorar.append({**a, "action": "skip", "activity_id": found.get("activity_id")})
         else:
             ativ_criar.append({
                 **a,
-                "acao": "criar",
+                "action": "create",
                 "section_id": secao_match.get("section_id") if secao_match else None,
                 "section_num": None,  # preenchido no sync
             })
@@ -1334,28 +1345,29 @@ def plan_trail_sync(
     return {
         "dof": str(dof),
         "course_id": course_id,
-        "padrao": padrao_res,
-        "plano": plano,
-        "trilha": trilha,
-        "secoes_planejadas": secoes_planejadas,
-        "secoes_criar": criar,
-        "secoes_atualizar": atualizar,
-        "secoes_ignorar": [x for x in ignorar if x.get("acao") == "ignorar"],
-        "atividades_planejadas": atividades_planejadas,
-        "atividades_criar": ativ_criar,
-        "atividades_ignorar": ativ_ignorar,
+        "pattern": resolved_pattern,
+        "plan": plan_doc,
+        "trail": trail,
+        "planned_sections": planned_sections,
+        "sections_to_create": to_create,
+        "sections_to_update": to_update,
+        "sections_to_skip": [x for x in to_skip if x.get("action") == "skip"],
+        "planned_activities": atividades_planejadas,
+        "activities_to_create": ativ_criar,
+        "activities_to_skip": ativ_ignorar,
     }
 
 
+@deprecated_params(criar_secoes="create_sections", criar_atividades="create_activities", atualizar_nomes="update_names", padrao="pattern", semanas_por_unidade="weeks_per_unit")
 def sync_trail_from_plan(
     session: Session,
     dof: str,
     *,
-    criar_secoes: bool = True,
-    criar_atividades: bool = False,
-    atualizar_nomes: bool = False,
-    padrao: str | None = None,
-    semanas_por_unidade: list[int] | None = None,
+    create_sections: bool = True,
+    create_activities: bool = False,
+    update_names: bool = False,
+    pattern: str | None = None,
+    weeks_per_unit: list[int] | None = None,
     dry_run: bool = True,
 ) -> dict:
     """Sincroniza a trilha Moodle com o plano (nunca apaga conteúdo).
@@ -1368,162 +1380,162 @@ def sync_trail_from_plan(
     plano_sync = plan_trail_sync(
         session,
         dof,
-        incluir_atividades=criar_atividades,
-        padrao=padrao,
-        semanas_por_unidade=semanas_por_unidade,
+        include_activities=create_activities,
+        pattern=pattern,
+        weeks_per_unit=weeks_per_unit,
     )
     course_id = plano_sync["course_id"]
-    detalhes: list[dict] = []
-    criados_s, atualizados_s, criados_a = [], [], []
+    details: list[dict] = []
+    created_sections, updated_sections, created_activities = [], [], []
 
     if dry_run:
-        if criar_secoes:
-            for s in plano_sync["secoes_criar"]:
-                detalhes.append({"tipo": "secao", "acao": "criar", "dry_run": True, **s})
-                criados_s.append(s)
-            if atualizar_nomes:
-                for s in plano_sync["secoes_atualizar"]:
-                    detalhes.append({"tipo": "secao", "acao": "atualizar", "dry_run": True, **s})
-                    atualizados_s.append(s)
-        if criar_atividades:
-            for a in plano_sync["atividades_criar"]:
-                detalhes.append({"tipo": "atividade", "acao": "criar", "dry_run": True, **a})
-                criados_a.append(a)
+        if create_sections:
+            for s in plano_sync["sections_to_create"]:
+                details.append({"kind": "section", "action": "create", "dry_run": True, **s})
+                created_sections.append(s)
+            if update_names:
+                for s in plano_sync["sections_to_update"]:
+                    details.append({"kind": "section", "action": "update", "dry_run": True, **s})
+                    updated_sections.append(s)
+        if create_activities:
+            for a in plano_sync["activities_to_create"]:
+                details.append({"kind": "activity", "action": "create", "dry_run": True, **a})
+                created_activities.append(a)
         return {
-            "sucesso": True,
+            "success": True,
             "dry_run": True,
-            "padrao": plano_sync["padrao"],
+            "pattern": plano_sync["pattern"],
             "course_id": course_id,
-            "criados": criados_s,
-            "atualizados": atualizados_s,
-            "atividades_criadas": criados_a,
-            "ignorados": {
-                "secoes": plano_sync["secoes_ignorar"],
-                "atividades": plano_sync["atividades_ignorar"],
+            "created": created_sections,
+            "updated": updated_sections,
+            "activities_created": created_activities,
+            "skipped": {
+                "sections": plano_sync["sections_to_skip"],
+                "activities": plano_sync["activities_to_skip"],
             },
-            "detalhes": detalhes,
-            "erros": [],
+            "details": details,
+            "errors": [],
         }
 
     # Escrita real
-    erros: list[str] = []
-    ms, _ = moodle_mod.abrir_curso(session, dof)
+    errors: list[str] = []
+    ms, _ = moodle_mod.open_course(session, dof)
 
-    if criar_secoes:
-        for s in plano_sync["secoes_criar"]:
+    if create_sections:
+        for s in plano_sync["sections_to_create"]:
             try:
-                r = moodle_mod.criar_secao(ms, course_id, s["nome"], dry_run=False)
-                detalhes.append({"tipo": "secao", **r, "planejado": s})
-                if r.get("sucesso"):
-                    criados_s.append(r)
+                r = moodle_mod.create_section(ms, course_id, s["name"], dry_run=False)
+                details.append({"kind": "section", **r, "planned": s})
+                if r.get("success"):
+                    created_sections.append(r)
                 else:
-                    erros.append(r.get("mensagem") or f"Falha ao criar seção {s['nome']}")
+                    errors.append(r.get("message") or f"Failed to create section {s['name']}")
             except Exception as exc:  # noqa: BLE001
-                erros.append(f"criar_secao({s['nome']}): {exc}")
-        if atualizar_nomes:
-            for s in plano_sync["secoes_atualizar"]:
+                errors.append(f"create_section({s['name']}): {exc}")
+        if update_names:
+            for s in plano_sync["sections_to_update"]:
                 try:
-                    r = moodle_mod.atualizar_secao(
-                        ms, s["section_id"], nome=s["nome"], dry_run=False
+                    r = moodle_mod.update_section(
+                        ms, s["section_id"], name=s["name"], dry_run=False
                     )
-                    detalhes.append({"tipo": "secao", **r, "planejado": s})
-                    if r.get("sucesso"):
-                        atualizados_s.append(r)
+                    details.append({"kind": "section", **r, "planned": s})
+                    if r.get("success"):
+                        updated_sections.append(r)
                     else:
-                        erros.append(r.get("mensagem") or f"Falha ao atualizar {s['nome']}")
+                        errors.append(r.get("message") or f"Failed to update {s['name']}")
                 except Exception as exc:  # noqa: BLE001
-                    erros.append(f"atualizar_secao({s.get('section_id')}): {exc}")
+                    errors.append(f"update_section({s.get('section_id')}): {exc}")
 
-    if criar_atividades:
+    if create_activities:
         # Relê estrutura para mapear section_num
-        trilha = moodle_mod.obter_estrutura_curso(ms, course_id, incluir_atividades=True)
+        trail = moodle_mod.get_course_structure(ms, course_id, include_activities=True)
         nome_para_num = {
-            s["nome"]: idx for idx, s in enumerate(trilha["secoes"])
+            s["name"]: idx for idx, s in enumerate(trail["sections"])
         }
         # também por match parcial
-        for a in plano_sync["atividades_criar"]:
+        for a in plano_sync["activities_to_create"]:
             section_num = None
             sid = a.get("section_id")
-            for idx, s in enumerate(trilha["secoes"]):
+            for idx, s in enumerate(trail["sections"]):
                 if sid and s.get("section_id") == sid:
                     section_num = idx
                     break
-                if (a["secao_nome"] or "").lower() in (s.get("nome") or "").lower():
+                if (a["section_name"] or "").lower() in (s.get("name") or "").lower():
                     section_num = idx
                     break
             if section_num is None:
-                section_num = nome_para_num.get(a["secao_nome"])
+                section_num = nome_para_num.get(a["section_name"])
             if section_num is None:
-                erros.append(f"Seção destino não encontrada para atividade {a['nome']}")
+                errors.append(f"Destination section was not found for activity {a['name']}")
                 continue
             try:
-                r = moodle_mod.criar_atividade(
+                r = moodle_mod.create_activity(
                     ms,
                     course_id,
                     section_num,
-                    a["tipo"],
-                    a["nome"],
+                    a["kind"],
+                    a["name"],
                     intro=a.get("intro"),
                     dry_run=False,
                 )
-                detalhes.append({"tipo": "atividade", **r, "planejado": a})
-                if r.get("sucesso"):
-                    criados_a.append(r)
+                details.append({"kind": "activity", **r, "planned": a})
+                if r.get("success"):
+                    created_activities.append(r)
                 else:
-                    erros.append(r.get("mensagem") or f"Falha ao criar {a['nome']}")
+                    errors.append(r.get("message") or f"Failed to create {a['name']}")
             except Exception as exc:  # noqa: BLE001
-                erros.append(f"criar_atividade({a['nome']}): {exc}")
+                errors.append(f"create_activity({a['name']}): {exc}")
 
     return {
-        "sucesso": len(erros) == 0,
+        "success": len(errors) == 0,
         "dry_run": False,
-        "padrao": plano_sync["padrao"],
+        "pattern": plano_sync["pattern"],
         "course_id": course_id,
-        "criados": criados_s,
-        "atualizados": atualizados_s,
-        "atividades_criadas": criados_a,
-        "ignorados": {
-            "secoes": plano_sync["secoes_ignorar"],
-            "atividades": plano_sync["atividades_ignorar"],
+        "created": created_sections,
+        "updated": updated_sections,
+        "activities_created": created_activities,
+        "skipped": {
+            "sections": plano_sync["sections_to_skip"],
+            "activities": plano_sync["activities_to_skip"],
         },
-        "detalhes": detalhes,
-        "erros": erros,
+        "details": details,
+        "errors": errors,
     }
 
 
 # ── Avaliações e Notas ────────────────────────────────────────────────────────
 
-def list_grades_summary(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def list_grades_summary(session: Session, year_period: str | None = None) -> list[dict]:
     """Retorna tabela de notas consolidada por disciplina.
 
     Returns:
         list[dict] com aluno, notas e situação.
     """
-    params = {"selAnoPeriodo": ano_periodo} if ano_periodo else None
-    resp = _get(session, "consulta_notas", params)
-    return _tabela(_soup(resp.text))
+    params = {"selAnoPeriodo": year_period} if year_period else None
+    resp = _get(session, "grade_query", params)
+    return _table(_soup(resp.text))
 
 
-def list_attendance_report(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def list_attendance_report(session: Session, year_period: str | None = None) -> list[dict]:
     """Retorna lista de presença A1 (estudantes aptos).
 
     Returns:
         list[dict] com nome, RA e dados do estudante.
     """
-    params = {"selAnoPeriodo": ano_periodo} if ano_periodo else None
-    resp = _get(session, "lista_presenca_a1", params)
-    return _tabela(_soup(resp.text))
+    params = {"selAnoPeriodo": year_period} if year_period else None
+    resp = _get(session, "attendance_a1", params)
+    return _table(_soup(resp.text))
 
 
-def list_a2_students(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def list_a2_students(session: Session, year_period: str | None = None) -> list[dict]:
     """Retorna lista de estudantes em recuperação (A2).
 
     Returns:
         list[dict] com nome, RA e nota A1.
     """
-    params = {"selAnoPeriodo": ano_periodo} if ano_periodo else None
+    params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "list_a2_students", params)
-    return _tabela(_soup(resp.text))
+    return _table(_soup(resp.text))
 
 
 # ── Mensagens ─────────────────────────────────────────────────────────────────
@@ -1536,11 +1548,11 @@ def _as_list(valor: str | list[str] | None) -> list[str]:
     return [str(valor)]
 
 
-def _resolver_dofs(session: Session, disciplinas: str | list[str] | None) -> list[str]:
+def _resolve_dofs(session: Session, disciplines: str | list[str] | None) -> list[str]:
     """Aceita DOF numérico (7+ dígitos), código ou nome da disciplina."""
-    itens = _as_list(disciplinas)
-    if not itens:
-        raise ValueError("Informe ao menos uma disciplina (DOF ou nome/código).")
+    items = _as_list(disciplines)
+    if not items:
+        raise ValueError("Provide at least one discipline (DOF, code, or name).")
 
     # DOFs conhecidos das telas de mensagem / aula online
     dofs_validos: set[str] = set()
@@ -1554,34 +1566,34 @@ def _resolver_dofs(session: Session, disciplinas: str | list[str] | None) -> lis
         pass
 
     dofs: list[str] = []
-    for item in itens:
+    for item in items:
         if item.isdigit() and (item in dofs_validos or len(item) >= 7):
             dofs.append(item)
             continue
         disc = find_discipline(session, item)
         if not disc:
-            raise ValueError(f"Disciplina '{item}' não encontrada.")
+            raise ValueError(f"Discipline '{item}' was not found.")
         dofs.append(disc["dof"])
 
-    vistos: set[str] = set()
+    seen: set[str] = set()
     out: list[str] = []
     for d in dofs:
-        if d not in vistos:
-            vistos.add(d)
+        if d not in seen:
+            seen.add(d)
             out.append(d)
     return out
 
 
-def list_message_classes(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def list_message_classes(session: Session, year_period: str | None = None) -> list[dict]:
     """Lista turmas disponíveis para mensagem direta / push.
 
     Returns:
         list[dict] com dof, componente, fase, turma, estudantes.
     """
-    params = {"selAnoPeriodo": ano_periodo} if ano_periodo else None
-    resp = _get(session, "mensagem_alunos", params)
+    params = {"selAnoPeriodo": year_period} if year_period else None
+    resp = _get(session, "message_students", params)
     soup = _soup(resp.text)
-    rows = _tabela(soup)
+    rows = _table(soup)
     dofs_por_ordem = [
         cb.get("value")
         for cb in soup.select("input[name='discturma[]']")
@@ -1592,19 +1604,20 @@ def list_message_classes(session: Session, ano_periodo: str | None = None) -> li
         dof = dofs_por_ordem[i] if i < len(dofs_por_ordem) else ""
         result.append({
             "dof":        dof,
-            "componente": row.get("Componente curricular", ""),
-            "fase":       row.get("Fase", ""),
-            "turma":      row.get("Turma", ""),
-            "estudantes": row.get("Estudantes", ""),
+            "component": row.get("Componente curricular", ""),
+            "phase":       row.get("Fase", ""),
+            "class_group":      row.get("Turma", ""),
+            "student_count": row.get("Estudantes", ""),
             "pcd":        row.get("Pessoas com Deficiência (PcD)", ""),
         })
     return result
 
 
+@deprecated_params(disciplinas="disciplines", ano_periodo="year_period")
 def list_students_for_message(
     session: Session,
-    disciplinas: str | list[str],
-    ano_periodo: str | None = None,
+    disciplines: str | list[str],
+    year_period: str | None = None,
 ) -> list[dict]:
     """Lista alunos (RA, nome, e-mail) das turmas selecionadas.
 
@@ -1615,62 +1628,63 @@ def list_students_for_message(
     Returns:
         list[dict]: [{ra, nome, email, dof}, ...]
     """
-    if ano_periodo:
-        _get(session, "mensagem_alunos", {"selAnoPeriodo": ano_periodo})
+    if year_period:
+        _get(session, "message_students", {"selAnoPeriodo": year_period})
 
-    dofs = _resolver_dofs(session, disciplinas)
+    dofs = _resolve_dofs(session, disciplines)
     resp = session.post(
-        f"{BASE_URL}{MODULOS['mensagem_selecionar']}",
+        f"{BASE_URL}{MODULES['message_select']}",
         data={"origem": "D", "discturma[]": dofs},
         allow_redirects=True,
     )
     soup = _soup(resp.text)
-    alunos: list[dict] = []
-    vistos: set[str] = set()
+    students: list[dict] = []
+    seen: set[str] = set()
     for cb in soup.select("input[name='pessoas[]']"):
         ra = (cb.get("value") or "").strip()
-        if not ra or ra in vistos:
+        if not ra or ra in seen:
             continue
-        vistos.add(ra)
+        seen.add(ra)
         tr = cb.find_parent("tr")
-        texto = tr.get_text(" ", strip=True) if tr else ""
+        text = tr.get_text(" ", strip=True) if tr else ""
         # formato: "453563 - Nome Completo email@x.com"
-        m = re.match(r"^(\d+)\s*-\s*(.+?)\s+(\S+@\S+)\s*$", texto)
+        m = re.match(r"^(\d+)\s*-\s*(.+?)\s+(\S+@\S+)\s*$", text)
         if m:
-            nome, email = m.group(2).strip(), m.group(3).strip()
+            name, email = m.group(2).strip(), m.group(3).strip()
         else:
-            partes = texto.split()
-            email = next((p for p in partes if "@" in p), "")
-            nome = texto
+            parts = text.split()
+            email = next((p for p in parts if "@" in p), "")
+            name = text
             if email:
-                nome = texto.replace(email, "").strip(" -")
-            nome = re.sub(rf"^{ra}\s*-\s*", "", nome).strip()
+                name = text.replace(email, "").strip(" -")
+            name = re.sub(rf"^{ra}\s*-\s*", "", name).strip()
         # dof do onclick sendmailAddOferta(DOF)
         dof = ""
         onclick = cb.get("onclick") or ""
         m_dof = re.search(r"sendmailAddOferta\((\d+)\)", onclick)
         if m_dof:
             dof = m_dof.group(1)
-        alunos.append({"ra": ra, "nome": nome, "email": email, "dof": dof or (dofs[0] if len(dofs) == 1 else "")})
-    return alunos
+        students.append({"ra": ra, "name": name, "email": email, "dof": dof or (dofs[0] if len(dofs) == 1 else "")})
+    return students
 
 
+@deprecated_params(disciplinas="disciplines", termo="query")
 def find_message_students(
     session: Session,
-    disciplinas: str | list[str],
-    termo: str,
+    disciplines: str | list[str],
+    query: str,
 ) -> list[dict]:
     """Filtra alunos da turma por RA, nome ou e-mail (case-insensitive)."""
-    termo = termo.strip().lower()
+    query = query.strip().lower()
     return [
-        a for a in list_students_for_message(session, disciplinas)
-        if termo in a["ra"].lower()
-        or termo in a["nome"].lower()
-        or termo in a.get("email", "").lower()
+        a for a in list_students_for_message(session, disciplines)
+        if query in a["ra"].lower()
+        or query in a["name"].lower()
+        or query in a.get("email", "").lower()
     ]
 
 
-def _remetente_padrao(html: str) -> str:
+def _default_sender(html: str) -> str:
     soup = _soup(html)
     sel = soup.find("select", {"name": "remetente"})
     if not sel:
@@ -1679,73 +1693,75 @@ def _remetente_padrao(html: str) -> str:
     return selected.get("value", "") if selected else ""
 
 
-def _enviar_mensagem_composta(
+def _send_composed_message(
     session: Session,
     html_compose: str,
-    assunto: str,
-    mensagem: str,
-    remetente: str | None = None,
+    subject: str,
+    message: str,
+    sender: str | None = None,
 ) -> dict:
     """Conclui o envio a partir da tela sendmail3 (sessão já com destinatários)."""
-    remetente = remetente or _remetente_padrao(html_compose)
-    if not remetente:
-        raise RuntimeError("Não foi possível obter o remetente na tela de composição.")
-    if not assunto or not mensagem or len(mensagem.strip()) <= 5:
-        raise ValueError("Assunto e mensagem (com mais de 5 caracteres) são obrigatórios.")
+    sender = sender or _default_sender(html_compose)
+    if not sender:
+        raise RuntimeError("Could not read the sender on the compose screen.")
+    if not subject or not message or len(message.strip()) <= 5:
+        raise ValueError("Subject and message (more than 5 characters) are required.")
 
     m = re.search(r"Adicionados\s+(\d+)\s+e-mails", html_compose, re.I)
     n_dest = int(m.group(1)) if m else 0
 
     resp = session.post(
-        f"{BASE_URL}{MODULOS['mensagem_compor']}",
+        f"{BASE_URL}{MODULES['message_compose']}",
         data={
             "action":    "enviar",
             "origem":    "S",
-            "remetente": remetente,
-            "assunto":   assunto,
-            "mensagem":  mensagem,
+            "remetente": sender,
+            "assunto":   subject,
+            "mensagem":  message,
             "adicionais": "",
         },
         allow_redirects=True,
     )
-    texto = _soup(resp.text).get_text(" ", strip=True)
-    ok = resp.status_code == 200 and not re.search(r"erro|falha|obrigat", texto, re.I)
+    text = _soup(resp.text).get_text(" ", strip=True)
+    ok = resp.status_code == 200 and not re.search(r"erro|falha|obrigat", text, re.I)
     # sucesso típico: volta para lista ou mensagem de confirmação
-    if "sendmail.jspa" in resp.url or "enviad" in texto.lower() or "sucesso" in texto.lower():
+    if "sendmail.jspa" in resp.url or "enviad" in text.lower() or "sucesso" in text.lower():
         ok = True
     return {
-        "sucesso":       ok,
+        "success":       ok,
         "status_code":   resp.status_code,
-        "destinatarios": n_dest,
+        "recipients": n_dest,
         "url":           resp.url,
-        "mensagem":      texto[:300],
+        "message":      text[:300],
     }
 
 
+@deprecated_params(disciplinas="disciplines", assunto="subject", mensagem="message", remetente="sender")
 def send_message_to_classes(
     session: Session,
-    disciplinas: str | list[str],
-    assunto: str,
-    mensagem: str,
-    remetente: str | None = None,
+    disciplines: str | list[str],
+    subject: str,
+    message: str,
+    sender: str | None = None,
 ) -> dict:
     """Envia mensagem do portal para todos os alunos das turmas (DOF/nome)."""
-    dofs = _resolver_dofs(session, disciplinas)
+    dofs = _resolve_dofs(session, disciplines)
     resp = session.post(
-        f"{BASE_URL}{MODULOS['mensagem_compor']}",
+        f"{BASE_URL}{MODULES['message_compose']}",
         data={"origem": "D", "discturma[]": dofs},
         allow_redirects=True,
     )
-    return _enviar_mensagem_composta(session, resp.text, assunto, mensagem, remetente)
+    return _send_composed_message(session, resp.text, subject, message, sender)
 
 
+@deprecated_params(alunos="students", assunto="subject", mensagem="message", disciplinas="disciplines", remetente="sender")
 def send_message_to_students(
     session: Session,
-    alunos: str | list[str],
-    assunto: str,
-    mensagem: str,
-    disciplinas: str | list[str] | None = None,
-    remetente: str | None = None,
+    students: str | list[str],
+    subject: str,
+    message: str,
+    disciplines: str | list[str] | None = None,
+    sender: str | None = None,
 ) -> dict:
     """Envia mensagem acadêmica do portal para alunos específicos (por RA).
 
@@ -1760,58 +1776,59 @@ def send_message_to_students(
     Returns:
         dict com {sucesso, destinatarios, status_code, ...}
     """
-    ras = set(_as_list(alunos))
-    if not ras:
-        raise ValueError("Informe ao menos um RA.")
+    registration_ids = set(_as_list(students))
+    if not registration_ids:
+        raise ValueError("Provide at least one student id (RA).")
 
-    if disciplinas is None:
-        turmas = list_message_classes(session)
-        dofs = [t["dof"] for t in turmas if t.get("dof")]
+    if disciplines is None:
+        class_groups = list_message_classes(session)
+        dofs = [t["dof"] for t in class_groups if t.get("dof")]
     else:
-        dofs = _resolver_dofs(session, disciplinas)
+        dofs = _resolve_dofs(session, disciplines)
 
     # 1) abre lista de alunos das turmas
     resp2 = session.post(
-        f"{BASE_URL}{MODULOS['mensagem_selecionar']}",
+        f"{BASE_URL}{MODULES['message_select']}",
         data={"origem": "D", "discturma[]": dofs},
         allow_redirects=True,
     )
     soup2 = _soup(resp2.text)
-    selecionados: list[str] = []
-    ofertas: list[str] = []
+    selected: list[str] = []
+    offerings: list[str] = []
     for cb in soup2.select("input[name='pessoas[]']"):
         ra = (cb.get("value") or "").strip()
-        if ra not in ras:
+        if ra not in registration_ids:
             continue
-        selecionados.append(ra)
+        selected.append(ra)
         m_dof = re.search(r"sendmailAddOferta\((\d+)\)", cb.get("onclick") or "")
         if m_dof:
-            ofertas.append(m_dof.group(1))
+            offerings.append(m_dof.group(1))
 
-    if not selecionados:
+    if not selected:
         raise ValueError(
-            f"Nenhum dos RAs {sorted(ras)} foi encontrado nas turmas informadas."
+            f"None of the RAs {sorted(registration_ids)} were found in the given classes."
         )
 
-    ofertas_str = "".join(f"{o};" for o in dict.fromkeys(ofertas))
+    ofertas_str = "".join(f"{o};" for o in dict.fromkeys(offerings))
     resp3 = session.post(
-        f"{BASE_URL}{MODULOS['mensagem_compor']}",
+        f"{BASE_URL}{MODULES['message_compose']}",
         data={
             "origem":    "A",
-            "pessoas[]": selecionados,
+            "pessoas[]": selected,
             "ofertas":   ofertas_str,
         },
         allow_redirects=True,
     )
-    return _enviar_mensagem_composta(session, resp3.text, assunto, mensagem, remetente)
+    return _send_composed_message(session, resp3.text, subject, message, sender)
 
 
+@deprecated_params(mensagem="message", disciplinas="disciplines", titulo="title", tipo="kind")
 def send_on_notification(
     session: Session,
-    mensagem: str,
-    disciplinas: str | list[str],
-    titulo: str = "",
-    tipo: str = "INFORMACAO",
+    message: str,
+    disciplines: str | list[str],
+    title: str = "",
+    kind: str = "INFORMACAO",
 ) -> dict:
     """Envia notificação push via app Unoesc ON.
 
@@ -1824,9 +1841,9 @@ def send_on_notification(
     Returns:
         dict com {sucesso, mensagem, status_code, ...}
     """
-    dofs = _resolver_dofs(session, disciplinas)
+    dofs = _resolve_dofs(session, disciplines)
     # Carrega metadados do formulário (remetente, email, etc.)
-    resp = _get(session, "notificacao_on")
+    resp = _get(session, "on_notification")
     soup = _soup(resp.text)
 
     def _val(name: str, default: str = "") -> str:
@@ -1837,9 +1854,9 @@ def send_on_notification(
         "origem":         _val("origem", "PROFESSOR"),
         "remetente":      _val("remetente"),
         "remetenteEmail": _val("remetenteEmail"),
-        "titulo":         titulo or mensagem[:60],
-        "mensagem":       mensagem,
-        "tipo":           tipo,
+        "titulo":         title or message[:60],
+        "mensagem":       message,
+        "tipo":           kind,
         "campus":         _val("campus"),
         "curso":          _val("curso"),
         "cursoNivel":     _val("cursoNivel"),
@@ -1848,7 +1865,7 @@ def send_on_notification(
         "ofertas":        dofs,
     }
     r = session.post(
-        f"{BASE_URL}{MODULOS['notificacao_on']}?action=sendNotification",
+        f"{BASE_URL}{MODULES['on_notification']}?action=sendNotification",
         json=payload,
         headers={"Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"},
         allow_redirects=True,
@@ -1860,22 +1877,23 @@ def send_on_notification(
     except Exception:
         msg = r.text[:300]
     return {
-        "sucesso":     r.status_code == 200,
+        "success":     r.status_code == 200,
         "status_code": r.status_code,
-        "mensagem":    msg,
+        "message":    msg,
         "ofertas":     dofs,
     }
 
 
+@deprecated_params(disciplinas="disciplines", mensagem="message", assunto="subject", alunos="students", canais="channels", titulo_push="push_title", tipo_push="push_kind")
 def notify_students(
     session: Session,
-    disciplinas: str | list[str],
-    mensagem: str,
-    assunto: str | None = None,
-    alunos: str | list[str] | None = None,
-    canais: tuple[str, ...] = ("portal", "push"),
-    titulo_push: str = "",
-    tipo_push: str = "INFORMACAO",
+    disciplines: str | list[str],
+    message: str,
+    subject: str | None = None,
+    students: str | list[str] | None = None,
+    channels: tuple[str, ...] = ("portal", "push"),
+    push_title: str = "",
+    push_kind: str = "INFORMACAO",
 ) -> dict:
     """Envia aviso por mensagem do portal e/ou push Unoesc ON.
 
@@ -1890,62 +1908,62 @@ def notify_students(
     Returns:
         dict com resultados por canal.
     """
-    resultado: dict = {"portal": None, "push": None}
-    if "portal" in canais:
-        if not assunto:
-            raise ValueError("Informe 'assunto' para o canal portal.")
-        if alunos:
-            resultado["portal"] = send_message_to_students(
-                session, alunos=alunos, assunto=assunto, mensagem=mensagem,
-                disciplinas=disciplinas,
+    result: dict = {"portal": None, "push": None}
+    if "portal" in channels:
+        if not subject:
+            raise ValueError("Provide 'subject' for the portal channel.")
+        if students:
+            result["portal"] = send_message_to_students(
+                session, students=students, subject=subject, message=message,
+                disciplines=disciplines,
             )
         else:
-            resultado["portal"] = send_message_to_classes(
-                session, disciplinas=disciplinas, assunto=assunto, mensagem=mensagem,
+            result["portal"] = send_message_to_classes(
+                session, disciplines=disciplines, subject=subject, message=message,
             )
-    if "push" in canais:
-        resultado["push"] = send_on_notification(
-            session, mensagem=mensagem, disciplinas=disciplinas,
-            titulo=titulo_push or (assunto or ""),
-            tipo=tipo_push,
+    if "push" in channels:
+        result["push"] = send_on_notification(
+            session, message=message, disciplines=disciplines,
+            title=push_title or (subject or ""),
+            kind=push_kind,
         )
-    return resultado
+    return result
 
 
 # ── Ocorrências ───────────────────────────────────────────────────────────────
 
-def list_occurrences(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def list_occurrences(session: Session, year_period: str | None = None) -> list[dict]:
     """Lista ocorrências/observações lançadas sobre estudantes.
 
     Returns:
         list[dict] com aluno, data e descrição.
     """
-    params = {"selAnoPeriodo": ano_periodo} if ano_periodo else None
-    resp = _get(session, "ocorrencias", params)
-    return _tabela(_soup(resp.text))
+    params = {"selAnoPeriodo": year_period} if year_period else None
+    resp = _get(session, "occurrences", params)
+    return _table(_soup(resp.text))
 
 
 # ── Relatórios ────────────────────────────────────────────────────────────────
 
-def report_profiles(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def report_profiles(session: Session, year_period: str | None = None) -> list[dict]:
     """Retorna relatório de perfil dos estudantes."""
-    params = {"selAnoPeriodo": ano_periodo} if ano_periodo else None
+    params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "report_profiles", params)
-    return _tabela(_soup(resp.text))
+    return _table(_soup(resp.text))
 
 
-def report_phones(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def report_phones(session: Session, year_period: str | None = None) -> list[dict]:
     """Retorna lista de telefones dos estudantes."""
-    params = {"selAnoPeriodo": ano_periodo} if ano_periodo else None
+    params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "report_phones", params)
-    return _tabela(_soup(resp.text))
+    return _table(_soup(resp.text))
 
 
-def report_signatures(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def report_signatures(session: Session, year_period: str | None = None) -> list[dict]:
     """Retorna relatório de assinaturas de presença."""
-    params = {"selAnoPeriodo": ano_periodo} if ano_periodo else None
+    params = {"selAnoPeriodo": year_period} if year_period else None
     resp = _get(session, "report_signatures", params)
-    return _tabela(_soup(resp.text))
+    return _table(_soup(resp.text))
 
 
 # ── Notas — Importação do diário ─────────────────────────────────────────────
@@ -1966,34 +1984,35 @@ def list_diary_assessments(session: Session, dof: str) -> list[dict]:
           - nota:          sequência da nota dentro da avaliação
     """
     resp = session.post(
-        f"{BASE_URL}{MODULOS['diario_notas']}",
+        f"{BASE_URL}{MODULES['diary_grades']}",
         data={"action": "getNotas", "dof": dof},
     )
-    padrao = re.compile(
+    pattern = re.compile(
         r"openImportacaoNotasMoodlerooms\(\s*['\"]?(\d+)['\"]?\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*['\"]([^'\"]+)['\"]"
     )
-    vistos = set()
-    avaliacoes = []
-    for m in padrao.finditer(resp.text):
-        _, cod_tipo_nota, seq_aval, seq_nota, nome = m.groups()
-        chave = (cod_tipo_nota, seq_aval, seq_nota)
-        if chave not in vistos:
-            vistos.add(chave)
-            avaliacoes.append({
-                "nome":          nome,
-                "cod_tipo_nota": cod_tipo_nota,
-                "avaliacao":     seq_aval,
+    seen = set()
+    assessments = []
+    for m in pattern.finditer(resp.text):
+        _, cod_tipo_nota, seq_aval, seq_nota, name = m.groups()
+        key = (cod_tipo_nota, seq_aval, seq_nota)
+        if key not in seen:
+            seen.add(key)
+            assessments.append({
+                "name":          name,
+                "grade_type_code": cod_tipo_nota,
+                "assessment":     seq_aval,
                 "nota":          seq_nota,
             })
-    return avaliacoes
+    return assessments
 
 
+@deprecated_params(avaliacao="assessment", nome_avaliacao="assessment_name")
 def import_diary_grades(
     session: Session,
     dof: str,
     csv_path: str,
-    avaliacao: str | int | None = None,
-    nome_avaliacao: str | None = None,
+    assessment: str | int | None = None,
+    assessment_name: str | None = None,
 ) -> dict:
     """Importa notas de um CSV no formato do Portal para o diário de classe.
 
@@ -2016,42 +2035,42 @@ def import_diary_grades(
     Returns:
         dict com {sucesso: bool, status_code: int, mensagem: str, avaliacao: dict}
     """
-    avals = list_diary_assessments(session, dof)
-    if not avals:
-        raise RuntimeError(f"Nenhuma avaliação encontrada no diário para dof={dof}.")
+    assessments = list_diary_assessments(session, dof)
+    if not assessments:
+        raise RuntimeError(f"No assessment was found in the diary for dof={dof}.")
 
-    if nome_avaliacao:
-        aval = next((a for a in avals if nome_avaliacao.lower() in a["nome"].lower()), None)
-        if not aval:
-            nomes = [a["nome"] for a in avals]
-            raise ValueError(f"Avaliação '{nome_avaliacao}' não encontrada. Disponíveis: {nomes}")
-    elif avaliacao is not None:
-        aval = next((a for a in avals if a["avaliacao"] == str(avaliacao)), None)
-        if not aval:
-            raise ValueError(f"Avaliação sequência={avaliacao} não encontrada em {[a['avaliacao'] for a in avals]}")
+    if assessment_name:
+        assessment_row = next((a for a in assessments if assessment_name.lower() in a["name"].lower()), None)
+        if not assessment_row:
+            names = [a["name"] for a in assessments]
+            raise ValueError(f"Assessment '{assessment_name}' was not found. Available: {names}")
+    elif assessment is not None:
+        assessment_row = next((a for a in assessments if a["assessment"] == str(assessment)), None)
+        if not assessment_row:
+            raise ValueError(f"Assessment sequence={assessment} was not found in {[a['assessment'] for a in assessments]}")
     else:
-        aval = avals[0]
+        assessment_row = assessments[0]
 
     with open(csv_path, "rb") as f:
-        conteudo = f.read()
+        content = f.read()
 
-    nome_arquivo = os.path.basename(csv_path)
+    file_name = os.path.basename(csv_path)
     # Parâmetros duplicados como query string E no corpo multipart — servidores
     # Java antigos (JSP/Servlet sem configuração multipart) ignoram parâmetros
     # de formulário quando a requisição é multipart, mas leem a query string.
     qs_params = {
         "action":        "executeImportacao",
         "codDof":        dof,
-        "codTipoNota":   aval["cod_tipo_nota"],
-        "avaliacao":     aval["avaliacao"],
-        "nota":          aval["nota"],
-        "nomeAvaliacao": aval["nome"],
+        "codTipoNota":   assessment_row["cod_tipo_nota"],
+        "avaliacao":     assessment_row["avaliacao"],
+        "nota":          assessment_row["nota"],
+        "nomeAvaliacao": assessment_row["nome"],
     }
     resp = session.post(
-        f"{BASE_URL}{MODULOS['diario_arquivo']}",
+        f"{BASE_URL}{MODULES['diary_file']}",
         params=qs_params,
         data=qs_params,
-        files={"file": (nome_arquivo, conteudo, "text/csv")},
+        files={"file": (file_name, content, "text/csv")},
         allow_redirects=True,
     )
 
@@ -2061,13 +2080,13 @@ def import_diary_grades(
         or soup.find("h2")
         or soup.find("p")
     )
-    mensagem = msg_elem.get_text(strip=True) if msg_elem else resp.text[:300]
+    message = msg_elem.get_text(strip=True) if msg_elem else resp.text[:300]
 
     return {
-        "sucesso":    resp.status_code in (200, 302),
+        "success":    resp.status_code in (200, 302),
         "status_code": resp.status_code,
-        "mensagem":   mensagem,
-        "avaliacao":  aval,
+        "message":   message,
+        "assessment":  assessment_row,
     }
 
 
@@ -2090,7 +2109,7 @@ def extract_diary_student_map(session: Session, dof: str) -> list[dict]:
           - notas_atuais: dict com médias e status extraídos dos spans
     """
     resp = session.post(
-        f"{BASE_URL}{MODULOS['diario_notas']}",
+        f"{BASE_URL}{MODULES['diary_grades']}",
         data={"action": "getNotas", "dof": dof},
     )
     html = resp.text
@@ -2119,32 +2138,33 @@ def extract_diary_student_map(session: Session, dof: str) -> list[dict]:
     # Extrai RA + nome das células <th> que seguem o padrão RA(5-7 dígitos)+NOME
     ra_nome_list: list[tuple[str, str]] = []
     for th in soup.find_all("th"):
-        texto = th.get_text(strip=True)
-        m = re.match(r"^(\d{5,7})(.+)$", texto)
+        text = th.get_text(strip=True)
+        m = re.match(r"^(\d{5,7})(.+)$", text)
         if m:
             ra_nome_list.append((m.group(1), m.group(2).strip()))
 
     # Monta a lista final combinando a ordem de cod_adm com ra/nome
-    alunos = []
+    students = []
     for i, cod_adm in enumerate(cod_adms_ordem):
         if i < len(ra_nome_list):
-            ra, nome = ra_nome_list[i]
+            ra, name = ra_nome_list[i]
         else:
-            ra, nome = "", ""
-        alunos.append({
+            ra, name = "", ""
+        students.append({
             "ra":           ra,
-            "nome":         nome,
-            "cod_adm":      cod_adm,
-            "notas_atuais": notas_por_adm.get(cod_adm, {}),
+            "name":         name,
+            "admin_code":      cod_adm,
+            "current_grades": notas_por_adm.get(cod_adm, {}),
         })
-    return alunos
+    return students
 
 
+@deprecated_params(notas="grades", avaliacao="assessment")
 def post_diary_grades(
     session: Session,
     dof: str,
-    notas: dict,
-    avaliacao: str | int = 3,
+    grades: dict,
+    assessment: str | int = 3,
     cod_tipo_nota: str = "24",
     nota_seq: str = "1",
 ) -> dict:
@@ -2171,26 +2191,26 @@ def post_diary_grades(
         dict com {total, sucesso, falha, nao_encontrados, resultados}
           - resultados: list[dict] com {ra, nome, cn, nota, sucesso, resposta}
     """
-    avaliacao = str(avaliacao)
+    assessment = str(assessment)
 
     # 1. Busca e parseia a tabela de notas
     resp = session.post(
-        f"{BASE_URL}{MODULOS['diario_notas']}",
+        f"{BASE_URL}{MODULES['diary_grades']}",
         data={"action": "getNotas", "dof": dof},
     )
     html = resp.text
     soup = _soup(html)
 
     # 2. Extrai alunos (cod_adm + ra + nome)
-    alunos = extract_diary_student_map(session, dof)
+    students = extract_diary_student_map(session, dof)
 
     # Constrói índices de busca normalizados
     def _norm(s: str) -> str:
         return re.sub(r"\s+", " ", s).strip().upper()
 
-    idx_ra:   dict[str, dict] = {a["ra"]: a for a in alunos if a["ra"]}
-    idx_nome: dict[str, dict] = {_norm(a["nome"]): a for a in alunos if a["nome"]}
-    idx_adm:  dict[str, dict] = {a["cod_adm"]: a for a in alunos}
+    idx_ra:   dict[str, dict] = {a["ra"]: a for a in students if a["ra"]}
+    idx_nome: dict[str, dict] = {_norm(a["name"]): a for a in students if a["name"]}
+    idx_adm:  dict[str, dict] = {a["admin_code"]: a for a in students}
 
     # 3. Descobre inputs numéricos no HTML para mapear cod_adm → cn
     #    O HTML do portal tem inputs <input id="<cn>" ...> dentro de cada linha
@@ -2204,123 +2224,123 @@ def post_diary_grades(
                 cn_por_adm[cod_adm] = inp_id
                 break
 
-    def _cn_para(aluno: dict) -> str:
+    def _cn_para(student: dict) -> str:
         """Determina o melhor candidato de cn para um aluno."""
-        cod_adm = aluno["cod_adm"]
+        cod_adm = student["admin_code"]
         # a) Input encontrado no HTML
         if cod_adm in cn_por_adm:
             return cn_por_adm[cod_adm]
         # b) cod_adm diretamente
         return cod_adm
 
-    def _cn_alternativas(aluno: dict) -> list[str]:
+    def _cn_alternativas(student: dict) -> list[str]:
         """Lista de cn a tentar em ordem de preferência."""
-        cod_adm = aluno["cod_adm"]
+        cod_adm = student["admin_code"]
         candidatos = []
         if cod_adm in cn_por_adm:
             candidatos.append(cn_por_adm[cod_adm])
         candidatos.append(cod_adm)
-        candidatos.append(f"{cod_adm}-{cod_tipo_nota}-{avaliacao}-{nota_seq}")
+        candidatos.append(f"{cod_adm}-{cod_tipo_nota}-{assessment}-{nota_seq}")
         # deduplica mantendo ordem
-        vistos: set[str] = set()
+        seen: set[str] = set()
         result = []
         for c in candidatos:
-            if c not in vistos:
-                vistos.add(c)
+            if c not in seen:
+                seen.add(c)
                 result.append(c)
         return result
 
     # 4. Para cada aluno em notas, tenta saveNota
     resultados = []
-    n_sucesso = 0
-    nao_encontrados = []
+    n_success = 0
+    not_found = []
 
-    for chave_orig, valor_nota in notas.items():
-        chave = _norm(str(chave_orig))
+    for original_key, grade_value in grades.items():
+        key = _norm(str(original_key))
 
         # Tenta encontrar o aluno: primeiro por RA, depois por nome
-        aluno = idx_ra.get(chave) or idx_nome.get(chave)
-        if aluno is None:
+        student = idx_ra.get(key) or idx_nome.get(key)
+        if student is None:
             # Busca parcial por nome
-            aluno = next(
-                (a for nome_idx, a in idx_nome.items() if chave in nome_idx or nome_idx in chave),
+            student = next(
+                (a for nome_idx, a in idx_nome.items() if key in nome_idx or nome_idx in key),
                 None,
             )
 
-        if aluno is None:
-            nao_encontrados.append(str(chave_orig))
+        if student is None:
+            not_found.append(str(original_key))
             resultados.append({
-                "chave":   str(chave_orig),
+                "key":   str(original_key),
                 "ra":      None,
-                "nome":    None,
+                "name":    None,
                 "cn":      None,
-                "nota":    valor_nota,
-                "sucesso": False,
-                "resposta": "Aluno não encontrado no diário",
+                "nota":    grade_value,
+                "success": False,
+                "response": "Student was not found in the diary",
             })
             continue
 
         # Normaliza o valor da nota (portal usa vírgula como separador decimal)
         try:
-            vn = f"{float(str(valor_nota).replace(',', '.')):.1f}".replace(".", ",")
+            vn = f"{float(str(grade_value).replace(',', '.')):.1f}".replace(".", ",")
         except (ValueError, TypeError):
-            vn = str(valor_nota)
+            vn = str(grade_value)
 
         # Tenta cada cn candidato
-        sucesso_nota = False
+        grade_ok = False
         cn_usado = None
-        resposta_texto = ""
+        response_text = ""
 
-        for cn in _cn_alternativas(aluno):
+        for cn in _cn_alternativas(student):
             r = session.post(
-                f"{BASE_URL}{MODULOS['diario_notas']}",
+                f"{BASE_URL}{MODULES['diary_grades']}",
                 data={"action": "saveNota", "cn": cn, "vn": vn},
                 allow_redirects=True,
             )
-            resposta_texto = r.text.strip()
+            response_text = r.text.strip()
 
             # Considera sucesso se a resposta contém um número (média atualizada)
             # ou é "ok" ou similar
-            if re.search(r"^\d+([.,]\d+)?$", resposta_texto) or resposta_texto.lower() in ("ok", "true", "1", "sucesso"):
-                sucesso_nota = True
+            if re.search(r"^\d+([.,]\d+)?$", response_text) or response_text.lower() in ("ok", "true", "1", "sucesso"):
+                grade_ok = True
                 cn_usado = cn
                 break
             # Se a resposta contiver "erro" ou "error" em qualquer forma, continua tentando
             # caso contrário, mantém o último cn tentado como referência
             cn_usado = cn
 
-        if sucesso_nota:
-            n_sucesso += 1
+        if grade_ok:
+            n_success += 1
 
         resultados.append({
-            "chave":   str(chave_orig),
-            "ra":      aluno["ra"],
-            "nome":    aluno["nome"],
-            "cod_adm": aluno["cod_adm"],
+            "key":   str(original_key),
+            "ra":      student["ra"],
+            "name":    student["name"],
+            "admin_code": student["admin_code"],
             "cn":      cn_usado,
             "nota":    vn,
-            "sucesso": sucesso_nota,
-            "resposta": resposta_texto,
+            "success": grade_ok,
+            "response": response_text,
         })
 
-    n_total = len(notas)
+    n_total = len(grades)
     return {
         "total":           n_total,
-        "sucesso":         n_sucesso,
-        "falha":           n_total - n_sucesso - len(nao_encontrados),
-        "nao_encontrados": nao_encontrados,
-        "resultados":      resultados,
+        "success":         n_success,
+        "failed":           n_total - n_success - len(not_found),
+        "not_found": not_found,
+        "results":      resultados,
     }
 
 
 # ── Horários ──────────────────────────────────────────────────────────────────
 
-def list_timetable(session: Session, ano_periodo: str | None = None) -> list[dict]:
+def list_timetable(session: Session, year_period: str | None = None) -> list[dict]:
     """Retorna quadro de horários do professor.
 
     Returns:
         list[dict] com dia, horário e disciplina.
     """
-    params = {"selAnoPeriodo": ano_periodo, "tipRel": "pessoa"}
+    params = {"selAnoPeriodo": year_period, "tipRel": "pessoa"}
     resp = _get(session, "list_timetable", params)
-    return _tabela(_soup(resp.text))
+    return _table(_soup(resp.text))

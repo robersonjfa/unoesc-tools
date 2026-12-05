@@ -30,14 +30,14 @@ print(f"Curso Moodle: {course_id}")
 print("\n── Avaliações no diário ──")
 assessments = unoesc.list_diary_assessments(session, DOF)
 for av in assessments:
-    print(f"  {av['nome']}  (codTipoNota={av['cod_tipo_nota']} avaliacao={av['avaliacao']} nota={av['nota']})")
+    print(f"  {av['name']}  (grade_type_code={av['grade_type_code']} assessment={av['assessment']} nota={av['nota']})")
 
 # 2. Exporta notas do Moodle no formato CSV do Portal
 print(f"\n── Exportando notas do Moodle (item_id={ITEM_ID_MOODLE}) ──")
 csv_path, dados_moodle = unoesc.export_grades_for_portal(
     session, course_id,
     item_id=ITEM_ID_MOODLE,
-    nome_atividade=NOME_ATIVIDADE,
+    activity_name=NOME_ATIVIDADE,
 )
 print(f"CSV gerado em: {csv_path}")
 print(f"Primeiros 3 registros: {dados_moodle[:3]}")
@@ -51,7 +51,7 @@ resultado_csv = unoesc.import_diary_grades(
     avaliacao=AVALIACAO_SEQ,
 )
 print(f"Status: {resultado_csv['status_code']}")
-print(f"Mensagem: {resultado_csv['message']}")
+print(f"Message: {resultado_csv['message']}")
 print(f"Avaliação usada: {resultado_csv['avaliacao']}")
 
 # 4. Se o import via CSV não funcionar (ou como alternativa direta),
@@ -66,7 +66,7 @@ print("\n── Mapa de alunos no diário ──")
 alunos_diario = unoesc.extract_diary_student_map(session, DOF)
 print(f"{len(alunos_diario)} alunos encontrados no diário.")
 for a in alunos_diario[:3]:
-    print(f"  RA={a['ra']}  nome={a['nome']}  cod_adm={a['cod_adm']}")
+    print(f"  RA={a['ra']}  name={a['name']}  admin_code={a['admin_code']}")
 
 # Monta dict {nome_completo: nota} a partir do CSV do Portal
 notas_por_nome = {d["Usuário"]: float(d["Avaliação"]) for d in dados_moodle}
@@ -83,15 +83,15 @@ resultado = unoesc.post_diary_grades(
 print("\nResultado final:")
 print(f"  Total:            {resultado['total']}")
 print(f"  Sucesso:          {resultado['success']}")
-print(f"  Falha:            {resultado['falha']}")
-print(f"  Não encontrados:  {len(resultado['nao_encontrados'])}")
+print(f"  Failed:           {resultado['failed']}")
+print(f"  Not found:        {len(resultado['not_found'])}")
 
-if resultado["nao_encontrados"]:
-    print("\nAlunos não encontrados no diário:")
-    for nome in resultado["nao_encontrados"]:
+if resultado["not_found"]:
+    print("\nStudents not found in the diary:")
+    for nome in resultado["not_found"]:
         print(f"  - {nome}")
 
 print("\nDetalhes (primeiros 5):")
-for r in resultado["resultados"][:5]:
-    status = "OK" if r["success"] else "FALHA"
-    print(f"  [{status}] {r['nome']} (RA={r['ra']}) nota={r['nota']}  cn={r['cn']}  resp={r['resposta'][:60]!r}")
+for r in resultado["results"][:5]:
+    status = "OK" if r["success"] else "FAIL"
+    print(f"  [{status}] {r['name']} (RA={r['ra']}) grade={r['nota']}  cn={r['cn']}  resp={r['response'][:60]!r}")

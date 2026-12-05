@@ -1,12 +1,12 @@
 """
-Funções para o Moodle ON UNOESC (on.unoesc.edu.br).
+Moodle ON (on.unoesc.edu.br).
 
-Cobre: acesso SSO ao curso, seções, atividades (tarefas, quizzes,
-fóruns, recursos), busca e download de arquivos.
+Covers SSO into a course, sections, activities (assignments, quizzes,
+forums, resources), search, and file download.
 
-Escrita de atividades segue o padrão do py-moodle
-(``update_generic_module``): GET ``modedit.php?update=…``, preserva o
-formulário atual e aplica só os campos informados. Nunca apaga.
+Activity writes follow py-moodle ``update_generic_module``: GET
+``modedit.php?update=…``, keep the current form, and apply only the
+fields that were asked for. Never deletes.
 """
 import re
 import os
@@ -14,11 +14,12 @@ from datetime import date, datetime
 from bs4 import BeautifulSoup
 from requests import Session
 from .auth import BASE_URL
+from ._compat import deprecated_params
 
 MOODLE_BASE = "https://on.unoesc.edu.br"
 
-# Prefixos de data/hora do mform Moodle (assign, quiz, fórum, …)
-_PREFIXOS_DATA_MOODLE = (
+# Moodle mform date/time prefixes (assign, quiz, forum, …)
+_MOODLE_DATETIME_PREFIXES = (
     "allowsubmissionsfromdate",
     "duedate",
     "cutoffdate",
@@ -34,19 +35,19 @@ def _soup(html):
     return BeautifulSoup(html, "html.parser")
 
 
-# ── Acesso ao curso ───────────────────────────────────────────────────────────
+# ── Course access ─────────────────────────────────────────────────────────────
 
 def open_course(session: Session, dof: str) -> tuple[Session, str]:
-    """Autentica no Moodle via SSO a partir do DOF da discipline.
+    """Sign in to Moodle via SSO using the offering's DOF.
 
-    O SSO usa JWT gerado pelo portal UNOESC. A sessão HTTP é compartilhada,
-    portanto a mesma session serve para portal e Moodle após esta chamada.
+    The portal issues a JWT. The HTTP session is shared, so the same
+    session works for the portal and Moodle after this call.
 
     Args:
-        dof: identificador da discipline (obtido via portal.list_disciplines).
+        dof: offering id from ``portal.list_disciplines``.
 
     Returns:
-        (session, course_id): sessão autenticada e ID do curso no Moodle.
+        ``(session, course_id)`` for the Moodle course.
     """
     resp_link = session.post(
         f"{BASE_URL}/portal/modules/portal/moodleRooms.jspa",
@@ -55,20 +56,21 @@ def open_course(session: Session, dof: str) -> tuple[Session, str]:
     )
     url = resp_link.json().get("url")
     if not url:
-        raise RuntimeError("Não foi possível gerar o link SSO para o Moodle.")
+        raise RuntimeError("Could not build the Moodle SSO link.")
     resp = session.get(url, allow_redirects=True)
     m = re.search(r"id=(\d+)", resp.url)
     return session, m.group(1) if m else None
 
 
-# ── Navegação ─────────────────────────────────────────────────────────────────
+# ── Navigation ────────────────────────────────────────────────────────────────
 
 def list_sections(session: Session, course_id: str) -> list[dict]:
-    """Lista todas as seções do curso.
+    """List every section in the course.
 
     Returns:
-        list[dict]: [{nome, section_id, url}, ...]
-          Exemplos de nome: 'Apresentação', 'Aula - 09/02/2026', 'Avaliação A2'
+        list[dict]: ``[{name, section_id, url}, ...]``.
+        ``name`` is the section title as Moodle shows it
+        (for example ``Apresentação``, ``Aula - 09/02/2026``).
     """
     resp = session.get(f"{MOODLE_BASE}/course/view.php?id={course_id}")
     matches = re.findall(
@@ -76,114 +78,121 @@ def list_sections(session: Session, course_id: str) -> list[dict]:
         resp.text, re.DOTALL,
     )
     result = []
-    for url, sid, nome in matches:
-        nome = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", nome)).strip()
-        result.append({"nome": nome, "section_id": sid, "url": url})
+    for url, sid, name in matches:
+        name = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", name)).strip()
+        result.append({"name": name, "section_id": sid, "url": url})
     return result
 
 
-def find_section(session: Session, course_id: str, termo: str) -> dict | None:
-    """Busca seção por nome parcial (case-insensitive).
+@deprecated_params(termo="query")
+def find_section(session: Session, course_id: str, query: str) -> dict | None:
+    """Find a section by a case-insensitive substring of its name.
 
     Args:
-        termo: ex. '27/04', 'material didático', 'avaliação'
+        query: for example ``27/04`` or ``material didático``.
 
     Returns:
-        dict com {nome, section_id, url} ou None.
+        ``{name, section_id, url}`` or None.
     """
-    termo = termo.lower()
+    query = query.lower()
     for s in list_sections(session, course_id):
-        if termo in s["nome"].lower():
+        if query in s["name"].lower():
             return s
     return None
 
 
+@deprecated_params(termo="query", tipo="activity_type")
 def find_activity(
     session: Session,
     section_id: str,
-    termo: str,
-    tipo: str | None = None,
+    query: str,
+    activity_type: str | None = None,
 ) -> dict | None:
-    """Busca atividade por nome parcial (case-insensitive) em uma seção.
+    """Find an activity by a case-insensitive substring of its name.
 
     Args:
-        termo: ex. 'Prova Objetiva', 'ATIVIDADE AVALIATIVA 3'.
-        tipo:  filtra por tipo Moodle ('quiz', 'assign', 'lti', ...). None = qualquer.
+        query: for example ``Prova Objetiva``.
+        activity_type: Moodle module (``quiz``, ``assign``, ``lti``, ...).
+            None matches any type.
 
     Returns:
-        dict com {nome, tipo, activity_id, url} ou None.
+        ``{name, activity_type, activity_id, url}`` or None.
     """
-    termo = termo.lower()
+    query = query.lower()
     for a in list_activities(session, section_id):
-        if tipo and a["tipo"] != tipo:
+        if activity_type and a["activity_type"] != activity_type:
             continue
-        if termo in a["nome"].lower():
+        if query in a["name"].lower():
             return a
     return None
 
 
 def list_activities(session: Session, section_id: str) -> list[dict]:
-    """Lista atividades de uma seção.
+    """List activities in a section.
 
     Returns:
-        list[dict]: [{nome, tipo, activity_id, url}, ...]
-          Tipos possíveis: 'assign' (tarefa), 'quiz' (questionário),
-          'resource' (arquivo), 'url' (link), 'hsuforum' (fórum), 'lti'.
+        list[dict]: ``[{name, activity_type, activity_id, url}, ...]``.
+        ``activity_type`` is the Moodle module: ``assign``, ``quiz``,
+        ``resource``, ``url``, ``hsuforum``, ``lti``.
     """
     resp = session.get(f"{MOODLE_BASE}/course/section.php?id={section_id}")
     html = resp.text
     result, seen = [], set()
 
-    # 1. Atividades visíveis na seção (instancename)
+    # 1. Activities visible in the section (instancename)
     matches = re.findall(
         r'<a[^>]+href="(https://on\.unoesc\.edu\.br/mod/([^/]+)/[^"?]+\?id=(\d+))[^"]*"[^>]*>'
         r'.*?<span[^>]*class="[^"]*instancename[^"]*"[^>]*>(.*?)</span>',
         html, re.DOTALL,
     )
-    for url, tipo, aid, nome in matches:
-        nome = re.sub(r"<[^>]+>", "", nome).strip()
-        key = (tipo, aid)
+    for url, activity_type, aid, name in matches:
+        name = re.sub(r"<[^>]+>", "", name).strip()
+        key = (activity_type, aid)
         if key not in seen:
             seen.add(key)
-            result.append({"nome": nome, "tipo": tipo, "activity_id": aid, "url": url})
+            result.append({"name": name, "activity_type": activity_type, "activity_id": aid, "url": url})
 
-    # 2. Fallback: links mod/* na seção sem instancename (ex.: quiz oculto atrás de LTI)
+    # 2. Fallback: mod/* links in the section without instancename (e.g. a quiz hidden behind LTI)
     for url in re.findall(r'href="(https://on\.unoesc\.edu\.br/mod/[^"]+)"', html):
         m = re.search(r'/mod/([^/]+)/[^"?]+\?id=(\d+)', url)
         if not m:
             continue
-        tipo, aid = m.group(1), m.group(2)
-        if tipo == "lti" and "coursetools" in url:
+        activity_type, aid = m.group(1), m.group(2)
+        if activity_type == "lti" and "coursetools" in url:
             continue
-        key = (tipo, aid)
+        key = (activity_type, aid)
         if key in seen:
             continue
         seen.add(key)
-        nome = ""
+        name = ""
         chunk = html[max(0, html.find(url) - 400): html.find(url) + 400]
         nm = re.search(r'instancename[^>]*>(.*?)</span>', chunk, re.DOTALL)
         if nm:
-            nome = re.sub(r"<[^>]+>", "", nm.group(1)).strip()
-        if not nome:
+            name = re.sub(r"<[^>]+>", "", nm.group(1)).strip()
+        if not name:
             vr = session.get(url, allow_redirects=True)
             title = re.search(r"<title>(.*?)</title>", vr.text, re.I)
             if title:
-                nome = re.sub(r"\s*\|\s*On$", "", title.group(1)).strip()
-                nome = re.sub(r"^[^:]+:\s*", "", nome, count=1)
-        result.append({"nome": nome or f"{tipo} {aid}", "tipo": tipo, "activity_id": aid, "url": url})
+                name = re.sub(r"\s*\|\s*On$", "", title.group(1)).strip()
+                name = re.sub(r"^[^:]+:\s*", "", name, count=1)
+        result.append({"name": name or f"{activity_type} {aid}", "activity_type": activity_type, "activity_id": aid, "url": url})
 
     return result
 
 
-def classify_section(nome: str) -> str:
-    """Classifica o papel típico de uma seção da trilha pelo nome.
+@deprecated_params(nome="name")
+def classify_section(name: str) -> str:
+    """Classify a trail section from its title.
+
+    The patterns match Portuguese titles written in the course
+    (``Aula``, ``Unidade``, ``Semana``, and so on).
 
     Returns:
-        Um de: ``presentation``, ``plan``, ``unit``, ``week``,
+        One of ``presentation``, ``plan``, ``unit``, ``week``,
         ``lesson``, ``material``, ``assessment``, ``support``, ``forum``,
         ``other``.
     """
-    n = (nome or "").strip()
+    n = (name or "").strip()
     low = n.lower()
     if re.search(r"apresenta|boas.?vindas|in[ií]cio", low):
         return "presentation"
@@ -206,9 +215,9 @@ def classify_section(nome: str) -> str:
     return "other"
 
 
-def _extract_section_date(nome: str) -> str | None:
-    """Extrai a primeira data dd/mm/yyyy (ou dd/mm/yy) do nome da seção."""
-    m = re.search(r"(\d{1,2}/\d{1,2}/\d{2,4})", nome or "")
+def _extract_section_date(name: str) -> str | None:
+    """Return the first dd/mm/yyyy (or dd/mm/yy) date in a section title."""
+    m = re.search(r"(\d{1,2}/\d{1,2}/\d{2,4})", name or "")
     if not m:
         return None
     d, mo, y = m.group(1).split("/")
@@ -223,89 +232,88 @@ def get_course_structure(
     *,
     include_activities: bool = False,
 ) -> dict:
-    """Lê a estrutura atual da trilha no Moodle (somente leitura).
+    """Read the current Moodle trail. Does not write.
 
     Args:
-        course_id: ID do curso Moodle.
-        include_activities: se True, busca atividades de cada seção.
+        course_id: Moodle course id.
+        include_activities: when True, also list each section's activities
+            (slower).
 
     Returns:
-        dict: {
-          course_id, n_sections, pattern, padroes,
-          secoes: [{nome, section_id, url, papel, data, atividades?}]
-        }
+        ``course_id``, ``n_sections``, ``pattern``, ``patterns``, and
+        ``sections`` (each with ``name``, ``section_id``, ``url``, ``role``,
+        ``data``, and ``activities`` when requested).
 
-        ``pattern`` resume o modelo dominante: ``ead_semanas``,
-        ``presencial_aulas`` ou ``misto``.
+        ``pattern`` is ``ead_weeks``, ``in_person_lessons``, ``mixed``, or ``empty``.
     """
     from collections import Counter
 
-    secoes_raw = list_sections(session, course_id)
-    secoes = []
-    for s in secoes_raw:
-        papel = classify_section(s["nome"])
+    sections_raw = list_sections(session, course_id)
+    sections = []
+    for s in sections_raw:
+        role = classify_section(s["name"])
         item = {
-            "nome": s["nome"],
+            "name": s["name"],
             "section_id": s["section_id"],
             "url": s["url"],
-            "papel": papel,
-            "data": _extract_section_date(s["nome"]),
+            "role": role,
+            "data": _extract_section_date(s["name"]),
         }
         if include_activities:
             try:
                 acts = list_activities(session, s["section_id"])
-            except Exception as exc:  # noqa: BLE001 - leitura best-effort
+            except Exception as exc:  # noqa: BLE001 - read is best-effort
                 acts = []
                 item["activities_error"] = str(exc)
             item["activities"] = acts
             item["n_activities"] = len(acts)
-            item["activity_types"] = dict(Counter(a["tipo"] for a in acts))
-        secoes.append(item)
+            item["activity_types"] = dict(Counter(a["activity_type"] for a in acts))
+        sections.append(item)
 
-    contagem = Counter(s["papel"] for s in secoes)
-    if contagem.get("week", 0) >= 2 and contagem.get("week", 0) >= contagem.get("lesson", 0):
+    counts = Counter(s["role"] for s in sections)
+    if counts.get("week", 0) >= 2 and counts.get("week", 0) >= counts.get("lesson", 0):
         pattern = "ead_weeks"
-    elif contagem.get("lesson", 0) >= 2:
+    elif counts.get("lesson", 0) >= 2:
         pattern = "in_person_lessons"
-    elif contagem.get("week", 0) and contagem.get("lesson", 0):
+    elif counts.get("week", 0) and counts.get("lesson", 0):
         pattern = "mixed"
     else:
-        pattern = "mixed" if len(secoes) else "empty"
+        pattern = "mixed" if len(sections) else "empty"
 
     return {
         "course_id": course_id,
-        "n_sections": len(secoes),
+        "n_sections": len(sections),
         "pattern": pattern,
-        "padroes": dict(contagem),
-        "sections": secoes,
+        "patterns": dict(counts),
+        "sections": sections,
     }
 
 
-# ── Escrita (dry_run=True por padrão; nunca apaga) ─────────────────────────────
+# ── Writes (dry_run=True by default; never deletes) ───────────────────────────
 
-_TIPOS_ATIVIDADE = ("url", "folder", "hsuforum", "assign", "quiz")
+_ACTIVITY_TYPES = ("url", "folder", "hsuforum", "assign", "quiz")
 
 
 def _get_sesskey(session: Session, course_id: str) -> str:
-    """Extrai sesskey da página do curso."""
+    """Read the sesskey from the course page."""
     resp = session.get(f"{MOODLE_BASE}/course/view.php", params={"id": course_id})
     m = re.search(r'name="sesskey"\s+value="([^"]+)"', resp.text)
     if not m:
         m = re.search(r'"sesskey"\s*:\s*"([^"]+)"', resp.text)
     if not m:
-        raise RuntimeError("sesskey não encontrado na página do curso Moodle.")
+        raise RuntimeError("sesskey was not found on the Moodle course page.")
     return m.group(1)
 
 
 def _parse_mform(html: str, form_action_substr: str | None = None) -> tuple[object, dict[str, str]]:
-    """Extrai action e campos de um mform Moodle.
+    """Read the action and fields of a Moodle mform.
 
-    Segue a lógica do py-moodle ``_extract_modedit_form_data``: checkboxes/
-    radios só entram se marcados; ``file`` é ignorado (o browser também não
-    reenvia o valor existente).
+    Same rules as py-moodle ``_extract_modedit_form_data``: checkboxes and
+    radios are included only when checked; ``file`` is skipped (the browser
+    does not resend the stored value either).
 
     Returns:
-        (form_tag, data_dict)
+        ``(form_tag, data_dict)``.
     """
     soup = _soup(html)
     form = None
@@ -316,21 +324,21 @@ def _parse_mform(html: str, form_action_substr: str | None = None) -> tuple[obje
     if form is None:
         form = soup.find("form", class_=re.compile(r"mform", re.I))
     if form is None:
-        raise RuntimeError("Formulário Moodle (mform) não encontrado.")
+        raise RuntimeError("Moodle form (mform) was not found.")
 
     data: dict[str, str] = {}
     for el in form.find_all("input"):
         name = el.get("name")
         if not name:
             continue
-        tipo = (el.get("type") or "text").lower()
-        if tipo in ("submit", "button", "image", "reset", "file"):
+        input_type = (el.get("type") or "text").lower()
+        if input_type in ("submit", "button", "image", "reset", "file"):
             continue
-        if tipo == "checkbox":
+        if input_type == "checkbox":
             if el.has_attr("checked"):
                 data[name] = el.get("value", "1")
             continue
-        if tipo == "radio":
+        if input_type == "radio":
             if el.has_attr("checked"):
                 data[name] = el.get("value", "")
             continue
@@ -344,12 +352,12 @@ def _parse_mform(html: str, form_action_substr: str | None = None) -> tuple[obje
         if not name:
             continue
         if el.has_attr("multiple"):
-            selecionados = [
+            selected = [
                 opt.get("value", "")
                 for opt in el.find_all("option", selected=True)
             ]
-            if selecionados:
-                data[name] = selecionados[0]
+            if selected:
+                data[name] = selected[0]
             continue
         opt = el.find("option", selected=True) or el.find("option")
         data[name] = opt.get("value", "") if opt else ""
@@ -357,7 +365,7 @@ def _parse_mform(html: str, form_action_substr: str | None = None) -> tuple[obje
 
 
 def _extract_moodle_error(html: str) -> str | None:
-    """Tenta extrair message de erro da página Moodle após POST de formulário."""
+    """Read an error message from a Moodle page after a form POST."""
     soup = _soup(html)
     for sel in (
         ".alert-danger",
@@ -374,19 +382,19 @@ def _extract_moodle_error(html: str) -> str | None:
     return None
 
 
-def _parse_moodle_datetime(valor) -> datetime:
-    """Converte datetime/date/str em ``datetime`` para campos Moodle.
+def _parse_moodle_datetime(value) -> datetime:
+    """Convert a datetime, date, or string into a ``datetime`` for Moodle fields.
 
-    Strings aceitas: ``dd/mm/yyyy``, ``dd/mm/yyyy HH:MM``, ``yyyy-mm-dd``,
-    ``yyyy-mm-ddTHH:MM`` / ``yyyy-mm-dd HH:MM``.
+    Accepted strings: ``dd/mm/yyyy``, ``dd/mm/yyyy HH:MM``, ``yyyy-mm-dd``,
+    ``yyyy-mm-ddTHH:MM``, ``yyyy-mm-dd HH:MM``.
     """
-    if isinstance(valor, datetime):
-        return valor
-    if isinstance(valor, date):
-        return datetime(valor.year, valor.month, valor.day)
-    if not isinstance(valor, str):
-        raise TypeError(f"Data Moodle inválida: {type(valor)!r}")
-    s = valor.strip()
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day)
+    if not isinstance(value, str):
+        raise TypeError(f"Invalid Moodle date: {type(value)!r}")
+    s = value.strip()
     for fmt in (
         "%d/%m/%Y %H:%M",
         "%d/%m/%Y %H:%M:%S",
@@ -402,54 +410,55 @@ def _parse_moodle_datetime(valor) -> datetime:
         except ValueError:
             continue
     raise ValueError(
-        f"Data '{valor}' não reconhecida. Use dd/mm/yyyy[ HH:MM] ou ISO."
+        f"Date '{value}' was not recognized. Use dd/mm/yyyy[ HH:MM] or ISO."
     )
 
 
+@deprecated_params(prefixo="prefix", valor="value", hora="hour", minuto="minute")
 def moodle_datetime_fields(
-    prefixo: str,
-    valor,
+    prefix: str,
+    value,
     *,
     enabled: bool = True,
-    hora: int | None = None,
-    minuto: int | None = None,
+    hour: int | None = None,
+    minute: int | None = None,
 ) -> dict[str, str]:
-    """Monta os campos ``prefixo[year|month|day|hour|minute|enabled]`` do mform.
+    """Build ``prefix[year|month|day|hour|minute|enabled]`` mform fields.
 
     Args:
-        prefixo: ex. ``duedate``, ``timeopen``, ``allowsubmissionsfromdate``.
-        valor: ``datetime``, ``date`` ou string (ver ``_parse_moodle_datetime``).
-            Se ``None``/``False``, desabilita o campo (``enabled=0``).
-        enabled: força habilitar/desabilitar.
-        hora / minuto: sobrescrevem o horário do valor.
+        prefix: for example ``duedate``, ``timeopen``, ``allowsubmissionsfromdate``.
+        value: ``datetime``, ``date``, or string (see ``_parse_moodle_datetime``).
+            ``None`` or ``False`` disables the field (``enabled=0``).
+        enabled: force the field on or off.
+        hour / minute: override the time taken from ``value``.
     """
-    if valor is None or valor is False:
-        return {f"{prefixo}[enabled]": "0"}
-    dt = _parse_moodle_datetime(valor)
-    h = dt.hour if hora is None else hora
-    m = dt.minute if minuto is None else minuto
+    if value is None or value is False:
+        return {f"{prefix}[enabled]": "0"}
+    dt = _parse_moodle_datetime(value)
+    h = dt.hour if hour is None else hour
+    m = dt.minute if minute is None else minute
     return {
-        f"{prefixo}[enabled]": "1" if enabled else "0",
-        f"{prefixo}[day]": str(dt.day),
-        f"{prefixo}[month]": str(dt.month),
-        f"{prefixo}[year]": str(dt.year),
-        f"{prefixo}[hour]": str(h),
-        f"{prefixo}[minute]": str(m),
+        f"{prefix}[enabled]": "1" if enabled else "0",
+        f"{prefix}[day]": str(dt.day),
+        f"{prefix}[month]": str(dt.month),
+        f"{prefix}[year]": str(dt.year),
+        f"{prefix}[hour]": str(h),
+        f"{prefix}[minute]": str(m),
     }
 
 
 def _expand_activity_options(options: dict | None) -> dict[str, str]:
-    """Expande atalhos de data em campos mform; demais chaves passam como string.
+    """Expand date shortcuts into mform fields. Other keys are sent as strings.
 
-    Atalhos: chaves em ``_PREFIXOS_DATA_MOODLE`` com valor date/datetime/str/
-    None/False → campos ``[day]/[month]/…``. Valores já no formato
-    ``duedate[year]`` passam direto.
+    Keys in ``_MOODLE_DATETIME_PREFIXES`` with a date, datetime, string,
+    None, or False become ``[day]`` / ``[month]`` / ... fields. Keys that
+    are already ``duedate[year]`` pass through.
     """
     if not options:
         return {}
     out: dict[str, str] = {}
     for k, v in options.items():
-        if k in _PREFIXOS_DATA_MOODLE:
+        if k in _MOODLE_DATETIME_PREFIXES:
             out.update(moodle_datetime_fields(k, v))
             continue
         if isinstance(v, bool):
@@ -474,52 +483,53 @@ def _set_editing_mode(
     session: Session,
     course_id: str,
     *,
-    ligar: bool = True,
+    turn_on: bool = True,
     dry_run: bool = True,
 ) -> dict:
-    """Liga/desliga o modo de edição do curso."""
+    """Turn course editing on or off."""
     sesskey = _get_sesskey(session, course_id)
     if dry_run:
-        return {"success": True, "dry_run": True, "sesskey": sesskey, "edit": ligar}
+        return {"success": True, "dry_run": True, "sesskey": sesskey, "edit": turn_on}
     session.get(
         f"{MOODLE_BASE}/course/view.php",
         params={
             "id": course_id,
             "sesskey": sesskey,
-            "edit": "on" if ligar else "off",
+            "edit": "on" if turn_on else "off",
         },
     )
-    return {"success": True, "dry_run": False, "sesskey": sesskey, "edit": ligar}
+    return {"success": True, "dry_run": False, "sesskey": sesskey, "edit": turn_on}
 
 
+@deprecated_params(nome="name")
 def create_section(
     session: Session,
     course_id: str,
-    nome: str,
+    name: str,
     *,
     position: int | None = None,
     dry_run: bool = True,
 ) -> dict:
-    """Cria uma seção (tópico) no curso e define o nome.
+    """Create a course section (topic) and set its name.
 
-    Não remove seções existentes. Com ``dry_run=True`` (padrão) não envia POST/GET
-    de mutação.
+    Does not remove existing sections. With ``dry_run=True`` (the default)
+    no mutating POST or GET is sent.
 
     Args:
-        course_id: ID do curso Moodle.
-        nome: nome da seção.
-        position: número da seção onde inserir (``insertsection``). None = ao final.
-        dry_run: se True, só descreve a ação.
+        course_id: Moodle course id.
+        name: section title.
+        position: ``insertsection`` index. None appends.
+        dry_run: when True, only describe the action.
 
     Returns:
-        dict com {success, dry_run, acao, nome, section_id?, position?, message?}
+        ``{success, dry_run, action, name, section_id?, position?, message?}``.
     """
-    antes = list_sections(session, course_id)
-    # ids de seção HTML (0..n-1)
+    before = list_sections(session, course_id)
+    # HTML section ids (0..n-1)
     resp = session.get(f"{MOODLE_BASE}/course/view.php", params={"id": course_id})
     nums = [int(x) for x in re.findall(r'id="section-(\d+)"', resp.text)]
-    ultimo = max(nums) if nums else max(0, len(antes) - 1)
-    insert_at = position if position is not None else (ultimo + 1)
+    last_num = max(nums) if nums else max(0, len(before) - 1)
+    insert_at = position if position is not None else (last_num + 1)
     sesskey = _get_sesskey(session, course_id)
 
     if dry_run:
@@ -527,13 +537,13 @@ def create_section(
             "success": True,
             "dry_run": True,
             "action": "create_section",
-            "nome": nome,
+            "name": name,
             "position": insert_at,
             "section_id": None,
-            "message": f"Simularía inserir seção em insertsection={insert_at} e renomear para '{nome}'.",
+            "message": f"Would insert a section at insertsection={insert_at} and rename it to '{name}'.",
         }
 
-    _set_editing_mode(session, course_id, ligar=True, dry_run=False)
+    _set_editing_mode(session, course_id, turn_on=True, dry_run=False)
     session.get(
         f"{MOODLE_BASE}/course/changenumsections.php",
         params={
@@ -544,50 +554,51 @@ def create_section(
         },
         allow_redirects=True,
     )
-    # Com o modo de edição ligado, o Moodle troca o <a> de cada seção por itens
-    # de menu ("Ver", "Link permanente") sem o nome da seção — isso faz
-    # list_sections() não encontrar nada e a comparação abaixo falhar mesmo
-    # quando a seção foi criada com sucesso. Desliga antes de comparar.
-    _set_editing_mode(session, course_id, ligar=False, dry_run=False)
-    depois = list_sections(session, course_id)
-    ids_antes = {s["section_id"] for s in antes}
-    novas = [s for s in depois if s["section_id"] not in ids_antes]
-    if not novas:
-        # fallback: última seção
-        if len(depois) > len(antes):
-            novas = depois[len(antes):]
+    # With editing on, Moodle replaces each section <a> with menu items
+    # ("Ver", "Link permanente") and drops the section name. list_sections()
+    # then matches nothing, so the before/after check fails even when the
+    # section was created. Turn editing off before comparing.
+    _set_editing_mode(session, course_id, turn_on=False, dry_run=False)
+    after = list_sections(session, course_id)
+    previous_ids = {s["section_id"] for s in before}
+    created_sections = [s for s in after if s["section_id"] not in previous_ids]
+    if not created_sections:
+        # fallback: last section
+        if len(after) > len(before):
+            created_sections = after[len(before):]
         else:
             return {
                 "success": False,
                 "dry_run": False,
                 "action": "create_section",
-                "nome": nome,
+                "name": name,
                 "position": insert_at,
-                "message": "Seção criada não foi localizada após changenumsections.",
+                "message": "The new section was not found after changenumsections.",
             }
 
-    nova = novas[-1]
-    ren = update_section(session, nova["section_id"], nome=nome, dry_run=False)
+    created = created_sections[-1]
+    ren = update_section(session, created["section_id"], name=name, dry_run=False)
     return {
         "success": bool(ren.get("success")),
         "dry_run": False,
         "action": "create_section",
-        "nome": nome,
+        "name": name,
         "position": insert_at,
-        "section_id": nova["section_id"],
+        "section_id": created["section_id"],
         "message": ren.get("message"),
     }
 
 
+@deprecated_params(nome="name")
 def update_section(
     session: Session,
     section_id: str,
     *,
-    nome: str | None = None,
+    name: str | None = None,
     visible: bool | None = None,
     dry_run: bool = True,
 ) -> dict:
-    """Atualiza nome (e opcionalmente visibilidade) de uma seção. Não apaga."""
+    """Update a section's name and, optionally, its visibility. Does not delete."""
     resp = session.get(
         f"{MOODLE_BASE}/course/editsection.php",
         params={"id": section_id},
@@ -603,9 +614,9 @@ def update_section(
             "message": str(exc),
         }
 
-    if nome is not None:
-        data["name"] = nome
-    # visibilidade: campo nem sempre presente; ignora se ausente
+    if name is not None:
+        data["name"] = name
+    # visibility: the field is not always present; skip it when absent
     if visible is not None and "visible" in data:
         data["visible"] = "1" if visible else "0"
 
@@ -620,9 +631,9 @@ def update_section(
             "dry_run": True,
             "action": "update_section",
             "section_id": section_id,
-            "nome": nome,
+            "name": name,
             "payload_fields": len(data),
-            "message": f"Simularía renomear section_id={section_id} para '{nome}'.",
+            "message": f"Would rename section_id={section_id} to '{name}'.",
         }
 
     post = session.post(action, data=data, allow_redirects=True)
@@ -632,48 +643,51 @@ def update_section(
         "dry_run": False,
         "action": "update_section",
         "section_id": section_id,
-        "nome": nome,
+        "name": name,
         "status_code": post.status_code,
         "message": None if ok else f"HTTP {post.status_code}",
     }
 
 
+@deprecated_params(tipo="activity_type", nome="name")
 def create_activity(
     session: Session,
     course_id: str,
     section_num: int,
-    tipo: str,
-    nome: str,
+    activity_type: str,
+    name: str,
     *,
     intro: str | None = None,
     options: dict | None = None,
     dry_run: bool = True,
 ) -> dict:
-    """Cria uma atividade Moodle na seção indicada.
+    """Create a Moodle activity in the given section.
 
-    Tipos suportados: ``url``, ``folder``, ``hsuforum``, ``assign``, ``quiz``.
-    LTI não é suportado. ``dry_run=True`` por padrão.
+    Supported types: ``url``, ``folder``, ``hsuforum``, ``assign``, ``quiz``.
+    LTI is not supported. ``dry_run=True`` by default.
 
     Args:
-        section_num: índice da seção (0 = primeira), não o section_id.
-        options: extras (ex. ``{"externalurl": "https://..."}`` para url).
+        section_num: section index (0 is the first), not ``section_id``.
+        activity_type: Moodle module name.
+        name: activity title.
+        options: extra fields, for example ``{"externalurl": "https://..."}``.
     """
-    tipo = (tipo or "").lower().strip()
-    if tipo not in _TIPOS_ATIVIDADE:
+    activity_type = (activity_type or "").lower().strip()
+    if activity_type not in _ACTIVITY_TYPES:
         return {
             "success": False,
             "dry_run": dry_run,
             "action": "create_activity",
-            "tipo": tipo,
-            "nome": nome,
-            "message": f"Tipo '{tipo}' não suportado. Use: {_TIPOS_ATIVIDADE}",
+            "activity_type": activity_type,
+            "name": name,
+            "message": f"Activity type '{activity_type}' is not supported. Use: {_ACTIVITY_TYPES}",
         }
 
     options = options or {}
     resp = session.get(
         f"{MOODLE_BASE}/course/modedit.php",
         params={
-            "add": tipo,
+            "add": activity_type,
             "type": "",
             "course": course_id,
             "section": section_num,
@@ -687,22 +701,22 @@ def create_activity(
             "success": False,
             "dry_run": dry_run,
             "action": "create_activity",
-            "tipo": tipo,
-            "nome": nome,
+            "activity_type": activity_type,
+            "name": name,
             "message": str(exc),
         }
 
-    data["name"] = nome
+    data["name"] = name
     if "introeditor[text]" in data:
         data["introeditor[text]"] = intro or ""
     if "introeditor[format]" in data and not data.get("introeditor[format]"):
         data["introeditor[format]"] = "1"
     data["section"] = str(section_num)
     data["course"] = str(course_id)
-    data["add"] = tipo
-    data["modulename"] = tipo
+    data["add"] = activity_type
+    data["modulename"] = activity_type
 
-    if tipo == "url":
+    if activity_type == "url":
         url = options.get("externalurl") or options.get("url") or "https://on.unoesc.edu.br"
         data["externalurl"] = url
 
@@ -711,7 +725,7 @@ def create_activity(
     )
     data.update(extras)
 
-    # Salvar e voltar ao curso
+    # Save and return to the course (Moodle button label, sent as-is)
     data["submitbutton2"] = "Salvar e voltar ao curso"
     data.pop("submitbutton", None)
 
@@ -722,79 +736,82 @@ def create_activity(
             "success": True,
             "dry_run": True,
             "action": "create_activity",
-            "tipo": tipo,
-            "nome": nome,
+            "activity_type": activity_type,
+            "name": name,
             "section_num": section_num,
             "payload_fields": len(data),
             "changed_fields": extras,
-            "message": f"Simularía criar {tipo} '{nome}' na seção {section_num}.",
+            "message": f"Would create {activity_type} '{name}' in section {section_num}.",
         }
 
     post = session.post(action, data=data, allow_redirects=True)
-    # tenta extrair cmid da URL final
+    # try to read the cmid from the final URL
     m = re.search(r"[?&]id=(\d+)", post.url or "")
     activity_id = m.group(1) if m and "mod/" in (post.url or "") else None
     ok = post.status_code == 200
-    erro = None if ok else f"HTTP {post.status_code}"
+    error = None if ok else f"HTTP {post.status_code}"
     if ok:
-        erro_moodle = _extract_moodle_error(post.text)
-        if erro_moodle and "modedit" in (post.url or ""):
+        moodle_error = _extract_moodle_error(post.text)
+        if moodle_error and "modedit" in (post.url or ""):
             ok = False
-            erro = erro_moodle
+            error = moodle_error
     return {
         "success": ok,
         "dry_run": False,
         "action": "create_activity",
-        "tipo": tipo,
-        "nome": nome,
+        "activity_type": activity_type,
+        "name": name,
         "section_num": section_num,
         "activity_id": activity_id,
         "status_code": post.status_code,
         "url": post.url,
-        "message": erro,
+        "message": error,
     }
 
 
+@deprecated_params(nome="name")
 def update_activity(
     session: Session,
     activity_id: str | int,
     *,
-    nome: str | None = None,
+    name: str | None = None,
     intro: str | None = None,
     options: dict | None = None,
     dry_run: bool = True,
 ) -> dict:
-    """Atualiza uma atividade existente via ``modedit.php?update=…``.
+    """Update an existing activity via ``modedit.php?update=…``.
 
-    Segue o padrão do py-moodle ``update_generic_module``: carrega o formulário
-    atual (preserva todos os campos), aplica só as mudanças pedidas e POST.
-    Nunca apaga a atividade. ``dry_run=True`` por padrão.
+    Same idea as py-moodle ``update_generic_module``: load the current form
+    (keep every field), apply only the requested changes, and POST.
+    Never deletes the activity. ``dry_run=True`` by default.
 
     Args:
-        activity_id: cmid da atividade (``id=`` na URL ``/mod/.../view.php``).
-        nome: novo nome (opcional).
-        intro: novo texto do editor ``introeditor[text]`` (opcional).
-        options: campos do mform a sobrescrever. Atalhos de data aceitos:
+        activity_id: activity cmid (``id=`` on ``/mod/.../view.php``).
+        name: new title (optional).
+        intro: new ``introeditor[text]`` (optional).
+        options: mform fields to overwrite. Date shortcuts:
             ``duedate``, ``allowsubmissionsfromdate``, ``cutoffdate``,
-            ``gradingduedate``, ``timeopen``, ``timeclose`` — valor
-            ``datetime``/``date``/``"dd/mm/yyyy[ HH:MM]"``/``None`` (desliga).
-            Também aceita chaves cruas (ex. ``duedate[year]``).
-        dry_run: se True, não envia POST.
+            ``gradingduedate``, ``timeopen``, ``timeclose`` — a
+            ``datetime``, ``date``, ``"dd/mm/yyyy[ HH:MM]"``, or ``None``
+            (turns the field off). Raw keys such as ``duedate[year]``
+            are also accepted.
+        dry_run: when True, do not POST.
 
     Returns:
-        dict com ``success``, ``dry_run``, ``acao``, ``activity_id``,
-        ``changed_fields``, ``message``, …
+        ``success``, ``dry_run``, ``action``, ``activity_id``,
+        ``changed_fields``, ``message``, and related keys.
+        Each changed field is ``{"before": ..., "after": ...}``.
     """
     activity_id = str(activity_id)
     extras = _expand_activity_options(options)
-    if nome is None and intro is None and not extras:
+    if name is None and intro is None and not extras:
         return {
             "success": True,
             "dry_run": dry_run,
             "action": "update_activity",
             "activity_id": activity_id,
             "changed_fields": {},
-            "message": "Nada a atualizar.",
+            "message": "Nothing to update.",
         }
 
     edit_url = f"{MOODLE_BASE}/course/modedit.php"
@@ -802,27 +819,27 @@ def update_activity(
     try:
         form, data = _parse_mform(resp.text, "modedit")
     except RuntimeError as exc:
-        erro_pagina = _extract_moodle_error(resp.text)
+        page_error = _extract_moodle_error(resp.text)
         return {
             "success": False,
             "dry_run": dry_run,
             "action": "update_activity",
             "activity_id": activity_id,
-            "message": erro_pagina or str(exc),
+            "message": page_error or str(exc),
         }
 
-    antes = dict(data)
-    alterados: dict[str, dict[str, str | None]] = {}
+    before = dict(data)
+    changed: dict[str, dict[str, str | None]] = {}
 
-    def _set(campo: str, valor: str) -> None:
-        antigo = antes.get(campo)
-        if antigo == valor:
+    def _set(field: str, value: str) -> None:
+        previous = before.get(field)
+        if previous == value:
             return
-        data[campo] = valor
-        alterados[campo] = {"de": antigo, "para": valor}
+        data[field] = value
+        changed[field] = {"before": previous, "after": value}
 
-    if nome is not None:
-        _set("name", nome)
+    if name is not None:
+        _set("name", name)
     if intro is not None and "introeditor[text]" in data:
         _set("introeditor[text]", intro)
         if "introeditor[format]" in data and not data.get("introeditor[format]"):
@@ -842,16 +859,16 @@ def update_activity(
             "dry_run": True,
             "action": "update_activity",
             "activity_id": activity_id,
-            "nome": nome if nome is not None else data.get("name"),
-            "changed_fields": alterados,
+            "name": name if name is not None else data.get("name"),
+            "changed_fields": changed,
             "payload_fields": len(data),
             "message": (
-                f"Simularía atualizar activity_id={activity_id} "
-                f"({len(alterados)} campo(s))."
+                f"Would update activity_id={activity_id} "
+                f"({len(changed)} field(s))."
             ),
         }
 
-    # Como py-moodle: sem follow redirect; 302/303 = success
+    # Same as py-moodle: do not follow redirects; 302/303 means success
     post = session.post(action, data=data, allow_redirects=False)
     if post.status_code in (302, 303):
         return {
@@ -859,38 +876,38 @@ def update_activity(
             "dry_run": False,
             "action": "update_activity",
             "activity_id": activity_id,
-            "nome": data.get("name"),
-            "changed_fields": alterados,
+            "name": data.get("name"),
+            "changed_fields": changed,
             "status_code": post.status_code,
             "location": post.headers.get("Location"),
             "message": None,
         }
 
-    # Alguns temas devolvem 200 na própria página do curso após POST com redirect=True
-    # Fallback: POST com follow se 200 sem erro de formulário
+    # Some themes return 200 on the course page after a POST that followed a redirect.
+    # Fallback: if status is 200 and the response is not still the form, treat it as success.
     if post.status_code == 200:
-        erro = _extract_moodle_error(post.text)
-        ainda_no_form = "modedit" in (post.url or "") or bool(
+        error = _extract_moodle_error(post.text)
+        still_on_form = "modedit" in (post.url or "") or bool(
             _soup(post.text).find("form", action=re.compile("modedit", re.I))
         )
-        if erro and ainda_no_form:
+        if error and still_on_form:
             return {
                 "success": False,
                 "dry_run": False,
                 "action": "update_activity",
                 "activity_id": activity_id,
-                "changed_fields": alterados,
+                "changed_fields": changed,
                 "status_code": post.status_code,
-                "message": erro,
+                "message": error,
             }
-        if not ainda_no_form:
+        if not still_on_form:
             return {
                 "success": True,
                 "dry_run": False,
                 "action": "update_activity",
                 "activity_id": activity_id,
-                "nome": data.get("name"),
-                "changed_fields": alterados,
+                "name": data.get("name"),
+                "changed_fields": changed,
                 "status_code": post.status_code,
                 "message": None,
             }
@@ -900,19 +917,19 @@ def update_activity(
         "dry_run": False,
         "action": "update_activity",
         "activity_id": activity_id,
-        "changed_fields": alterados,
+        "changed_fields": changed,
         "status_code": post.status_code,
         "message": (
             _extract_moodle_error(post.text)
-            or f"Falha ao atualizar. HTTP {post.status_code}."
+            or f"Update failed. HTTP {post.status_code}."
         ),
     }
 
 
-# ── Tarefas (assign) ──────────────────────────────────────────────────────────
+# ── Assignments ───────────────────────────────────────────────────────────────
 
 def get_assignment(session: Session, activity_id: str) -> dict:
-    """Retorna detalhes de uma tarefa (assign).
+    """Return details of an assignment.
 
     Returns:
         dict: {title, description, due, url}
@@ -930,10 +947,10 @@ def get_assignment(session: Session, activity_id: str) -> dict:
     }
 
 
-# ── Questionários (quiz) ──────────────────────────────────────────────────────
+# ── Quizzes ───────────────────────────────────────────────────────────────────
 
 def get_quiz(session: Session, activity_id: str) -> dict:
-    """Retorna detalhes de um questionário (quiz).
+    """Return details of a quiz.
 
     Returns:
         dict: {title, intro, url}
@@ -949,44 +966,45 @@ def get_quiz(session: Session, activity_id: str) -> dict:
     }
 
 
-# ── Fóruns (hsuforum) ─────────────────────────────────────────────────────────
+# ── Forums (hsuforum) ─────────────────────────────────────────────────────────
 
 def get_forum(session: Session, activity_id: str) -> dict:
-    """Retorna posts de um fórum.
+    """Return posts from a forum.
 
     Returns:
-        dict: {title, posts: [{autor, corpo}, ...], url}
+        ``{title, posts: [{author, body}, ...], url}``.
     """
     resp = session.get(f"{MOODLE_BASE}/mod/hsuforum/view.php?id={activity_id}")
     soup = _soup(resp.text)
     title = soup.find("h2") or soup.find("h1")
     posts  = soup.find_all("div", class_=re.compile("forumpost|post"))
-    resultado = []
+    parsed = []
     for p in posts[:10]:
-        autor = p.find(class_=re.compile("author|name"))
-        corpo = p.find(class_=re.compile("content|message"))
-        resultado.append({
-            "autor": autor.get_text(strip=True) if autor else "",
-            "corpo": corpo.get_text(strip=True)[:300] if corpo else "",
+        author = p.find(class_=re.compile("author|name"))
+        body = p.find(class_=re.compile("content|message"))
+        parsed.append({
+            "author": author.get_text(strip=True) if author else "",
+            "body": body.get_text(strip=True)[:300] if body else "",
         })
     return {
         "title": title.get_text(strip=True) if title else "",
-        "posts":  resultado,
+        "posts":  parsed,
         "url":    resp.url,
     }
 
 
-# ── Recursos (resource / url) ─────────────────────────────────────────────────
+# ── Resources (resource / url) ────────────────────────────────────────────────
 
 def download_resource(session: Session, activity_id: str, destination: str | None = None) -> str:
-    """Baixa um arquivo de recurso (tipo 'resource').
+    """Download a resource file (module ``resource``).
 
     Args:
-        activity_id: ID da atividade do tipo resource.
-        destination: caminho completo para salvar. None = ~/Downloads/<nome_original>.
+        activity_id: id of the resource activity.
+        destination: path to write. None saves under ``~/Downloads/``
+            using the original filename.
 
     Returns:
-        Caminho do arquivo salvo.
+        Path of the saved file.
     """
     resp = session.get(
         f"{MOODLE_BASE}/mod/resource/view.php?id={activity_id}",
@@ -994,10 +1012,10 @@ def download_resource(session: Session, activity_id: str, destination: str | Non
     )
     content_disp = resp.headers.get("Content-Disposition", "")
     m = re.search(r'filename="?([^";\n]+)"?', content_disp)
-    nome = m.group(1).strip() if m else f"recurso_{activity_id}"
+    name = m.group(1).strip() if m else f"resource_{activity_id}"
     if destination is None:
-        destination = os.path.expanduser(f"~/Downloads/{nome}")
+        destination = os.path.expanduser(f"~/Downloads/{name}")
     with open(destination, "wb") as f:
         f.write(resp.content)
-    print(f"Arquivo salvo em: {destination}")
+    print(f"File saved to: {destination}")
     return destination

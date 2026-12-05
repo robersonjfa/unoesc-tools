@@ -142,7 +142,7 @@ python examples/teaching_plan_trail.py
 
 | Função | Descrição |
 |---|---|
-| `list_disciplines` / `find_discipline` | Disciplinas com `codigo`, `nome`, `dof` |
+| `list_disciplines` / `find_discipline` | Disciplines with `code`, `name`, `dof` |
 | `list_class_diaries` / `open_class_diary` | Diário de classe |
 | `list_meetings` / `get_meeting_attendance` | Encontros e lista de faltas |
 | `post_absences` / `save_meeting_attendance` | Lançar faltas / conteúdo do encontro |

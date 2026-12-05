@@ -28,7 +28,7 @@ resultado = unoesc.update_activity(
 print(f"dry_run={resultado['dry_run']} success={resultado['success']}")
 print(f"message={resultado.get('message')}")
 for campo, diff in (resultado.get("changed_fields") or {}).items():
-    print(f"  {campo}: {diff['de']!r} → {diff['para']!r}")
+    print(f"  {campo}: {diff['before']!r} → {diff['after']!r}")
 
 # Para gravar de verdade (CUIDADO):
 # unoesc.update_activity(ms, ACTIVITY_ID, options={...}, dry_run=False)
