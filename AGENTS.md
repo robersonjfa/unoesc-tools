@@ -15,8 +15,9 @@ and quiz/question-bank export. Professors use it. Write functions change real st
    `UNOESC_SENHA` in the environment, or from a mode-`600` file the process reads and exports. If you do not have
    it, **ask the human**. Do not search, guess, or try passwords.
 2. **`dry_run=True` is the default and stays that way.** Every write (trail sync, create section, create activity,
-   post grades, save attendance, post absences) takes `dry_run` and it is turned off only with an explicit order
-   from the human, in the conversation. Show the preview before running.
+   post grades, import grades, save attendance, post absences, add or remove a meeting, send a message or a push)
+   takes `dry_run` and it is turned off only with an explicit order from the human, in the conversation. Show the
+   preview before running.
 3. **Nothing is deleted.** Do not add a delete operation.
 4. **A message to a student or a grade post only happens on an explicit order.** `send_message_to_students`,
    `send_message_to_classes`, `notify_students`, `send_on_notification`, `post_diary_grades`,

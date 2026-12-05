@@ -42,17 +42,18 @@ csv_path, dados_moodle = unoesc.export_grades_for_portal(
 print(f"CSV gerado em: {csv_path}")
 print(f"Primeiros 3 registros: {dados_moodle[:3]}")
 
-# 3. Tenta importação via CSV (pode falhar em servidores Java antigos sem suporte multipart)
-print("\n── Tentando importação via CSV ──")
+# 3. Preview the CSV import. The library default is dry_run=True.
+#    Pass dry_run=False only when you mean to replace diary grades.
+print("\n── CSV import preview ──")
 resultado_csv = unoesc.import_diary_grades(
     session,
     dof=DOF,
     csv_path=csv_path,
-    avaliacao=AVALIACAO_SEQ,
+    assessment=AVALIACAO_SEQ,
 )
+print(f"dry_run: {resultado_csv['dry_run']}")
 print(f"Status: {resultado_csv['status_code']}")
 print(f"Message: {resultado_csv['message']}")
-print(f"Avaliação usada: {resultado_csv['avaliacao']}")
 
 # 4. Se o import via CSV não funcionar (ou como alternativa direta),
 #    lança nota por nota via saveNota usando o RA do Moodle como chave.
@@ -71,14 +72,16 @@ for a in alunos_diario[:3]:
 # Monta dict {nome_completo: nota} a partir do CSV do Portal
 notas_por_nome = {d["Usuário"]: float(d["Avaliação"]) for d in dados_moodle}
 
-print(f"\n── Lançando {len(notas_por_nome)} notas via saveNota ──")
+print(f"\n── Preview of {len(notas_por_nome)} grades via saveNota ──")
 resultado = unoesc.post_diary_grades(
     session,
     dof=DOF,
-    notas=notas_por_nome,
-    avaliacao=AVALIACAO_SEQ,
+    grades=notas_por_nome,
+    assessment=AVALIACAO_SEQ,
     cod_tipo_nota=COD_TIPO_NOTA,
 )
+# Real post (only after you have checked the map above):
+# unoesc.post_diary_grades(session, dof=DOF, grades=notas_por_nome, assessment=AVALIACAO_SEQ, cod_tipo_nota=COD_TIPO_NOTA, dry_run=False)
 
 print("\nResultado final:")
 print(f"  Total:            {resultado['total']}")

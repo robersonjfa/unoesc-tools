@@ -226,39 +226,62 @@ def list_meetings(session: Session, dof: str) -> list[dict]:
     return meetings
 
 
-def add_meeting(session: Session, dof: str) -> dict:
+def add_meeting(session: Session, dof: str, *, dry_run: bool = True) -> dict:
     """Add a meeting to the diary board (same action as the portal button).
 
+    ``dry_run=True`` (the default) does not send the request.
+
     Returns:
-        ``{success, status_code, meetings}``.
+        ``{success, dry_run, status_code, meetings}``.
     """
+    if dry_run:
+        return {
+            "success": True,
+            "dry_run": True,
+            "action": "add_meeting",
+            "dof": str(dof),
+            "status_code": None,
+            "meetings": [],
+        }
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/diarioClasseAulasQuadro.jspa",
         data={"action": "addEncontro", "dof": dof},
     )
     return {
         "success": resp.status_code == 200,
+        "dry_run": False,
         "status_code": resp.status_code,
         "meetings": list_meetings(session, dof) if resp.status_code == 200 else [],
     }
 
 
 @deprecated_params(aula="meeting_id")
-def remove_meeting(session: Session, meeting_id: str, dof: str | None = None) -> dict:
+def remove_meeting(session: Session, meeting_id: str, dof: str | None = None, *, dry_run: bool = True) -> dict:
     """Remove a meeting from the board.
 
     Fails when an attendance QR code is still open.
+    ``dry_run=True`` (the default) does not send the request.
 
     Args:
         meeting_id: meeting id.
-        dof: when set, the result also includes the updated meeting list.
+        dof: when set and ``dry_run`` is False, the result includes the updated list.
     """
+    if dry_run:
+        return {
+            "success": True,
+            "dry_run": True,
+            "action": "remove_meeting",
+            "meeting_id": str(meeting_id),
+            "dof": dof,
+            "status_code": None,
+        }
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/diarioClasseAulasQuadro.jspa",
         data={"action": "delEncontro", "aula": meeting_id},
     )
     out = {
         "success": resp.status_code == 200,
+        "dry_run": False,
         "status_code": resp.status_code,
     }
     if dof and resp.status_code == 200:
@@ -267,11 +290,21 @@ def remove_meeting(session: Session, meeting_id: str, dof: str | None = None) ->
 
 
 @deprecated_params(aula="meeting_id", presencial="in_person")
-def set_meeting_in_person(session: Session, meeting_id: str, in_person: bool) -> dict:
+def set_meeting_in_person(session: Session, meeting_id: str, in_person: bool, *, dry_run: bool = True) -> dict:
     """Mark a meeting as in person (S) or not (N).
 
     On EAD offerings, a meeting that is not in person hides the absence grid.
+    ``dry_run=True`` (the default) does not send the request.
     """
+    if dry_run:
+        return {
+            "success": True,
+            "dry_run": True,
+            "action": "set_meeting_in_person",
+            "meeting_id": str(meeting_id),
+            "in_person": in_person,
+            "status_code": None,
+        }
     resp = session.post(
         f"{BASE_URL}/portal/modules/prof/diarioClassePresencasTipo.jspa",
         data={
@@ -280,7 +313,7 @@ def set_meeting_in_person(session: Session, meeting_id: str, in_person: bool) ->
             "presencial": "S" if in_person else "N",
         },
     )
-    return {"success": resp.status_code == 200, "status_code": resp.status_code}
+    return {"success": resp.status_code == 200, "dry_run": False, "status_code": resp.status_code}
 
 
 def _parse_attendance_html(html: str) -> dict:
@@ -1746,8 +1779,22 @@ def send_message_to_classes(
     subject: str,
     message: str,
     sender: str | None = None,
+    *,
+    dry_run: bool = True,
 ) -> dict:
-    """Send a portal message to every student in the classes (DOF or name)."""
+    """Send a portal message to every student in the classes (DOF or name).
+
+    ``dry_run=True`` (the default) does not send.
+    """
+    if dry_run:
+        return {
+            "success": True,
+            "dry_run": True,
+            "action": "send_message_to_classes",
+            "disciplines": disciplines,
+            "subject": subject,
+            "message": message,
+        }
     dofs = _resolve_dofs(session, disciplines)
     resp = session.post(
         f"{BASE_URL}{MODULES['message_compose']}",
@@ -1765,6 +1812,8 @@ def send_message_to_students(
     message: str,
     disciplines: str | list[str] | None = None,
     sender: str | None = None,
+    *,
+    dry_run: bool = True,
 ) -> dict:
     """Send a portal message to specific students, by RA.
 
@@ -1775,10 +1824,22 @@ def send_message_to_students(
         disciplines: DOF or name of the classes to search. When omitted, every
             class in the period is tried.
         sender: full value of the sender select (optional).
+        dry_run: when True (the default), do not send.
 
     Returns:
-        ``{success, recipients, status_code, ...}``.
+        ``{success, recipients, status_code, ...}``. On a dry run, the preview
+        names the students and the subject and does not contact the portal.
     """
+    if dry_run:
+        return {
+            "success": True,
+            "dry_run": True,
+            "action": "send_message_to_students",
+            "students": students,
+            "subject": subject,
+            "message": message,
+            "disciplines": disciplines,
+        }
     registration_ids = set(_as_list(students))
     if not registration_ids:
         raise ValueError("Provide at least one student id (RA).")
@@ -1832,6 +1893,8 @@ def send_on_notification(
     disciplines: str | list[str],
     title: str = "",
     kind: str = "INFORMACAO",
+    *,
+    dry_run: bool = True,
 ) -> dict:
     """Send a push notification through the Unoesc ON app.
 
@@ -1841,10 +1904,21 @@ def send_on_notification(
         title: short title (optional).
         kind: ``INFORMACAO``, ``ALERTA``, ``ERRO``, or ``SUCESSO``. Those
             values are what the portal expects.
+        dry_run: when True (the default), do not send.
 
     Returns:
         ``{success, message, status_code, ...}``.
     """
+    if dry_run:
+        return {
+            "success": True,
+            "dry_run": True,
+            "action": "send_on_notification",
+            "disciplines": disciplines,
+            "title": title,
+            "message": message,
+            "kind": kind,
+        }
     dofs = _resolve_dofs(session, disciplines)
     # Carrega metadados do formulário (remetente, email, etc.)
     resp = _get(session, "on_notification")
@@ -1898,6 +1972,8 @@ def notify_students(
     channels: tuple[str, ...] = ("portal", "push"),
     push_title: str = "",
     push_kind: str = "INFORMACAO",
+    *,
+    dry_run: bool = True,
 ) -> dict:
     """Send a notice by portal message and/or Unoesc ON push.
 
@@ -1908,28 +1984,31 @@ def notify_students(
         students: when set, the portal message goes only to these RAs.
             The ON push is still per discipline (a portal limitation).
         channels: a subset of ``("portal", "push")``.
+        dry_run: when True (the default), neither channel sends.
 
     Returns:
         A dict with one result per channel.
     """
-    result: dict = {"portal": None, "push": None}
+    result: dict = {"portal": None, "push": None, "dry_run": dry_run}
     if "portal" in channels:
         if not subject:
             raise ValueError("Provide 'subject' for the portal channel.")
         if students:
             result["portal"] = send_message_to_students(
                 session, students=students, subject=subject, message=message,
-                disciplines=disciplines,
+                disciplines=disciplines, dry_run=dry_run,
             )
         else:
             result["portal"] = send_message_to_classes(
                 session, disciplines=disciplines, subject=subject, message=message,
+                dry_run=dry_run,
             )
     if "push" in channels:
         result["push"] = send_on_notification(
             session, message=message, disciplines=disciplines,
             title=push_title or (subject or ""),
             kind=push_kind,
+            dry_run=dry_run,
         )
     return result
 
@@ -2018,6 +2097,8 @@ def import_diary_grades(
     csv_path: str,
     assessment: str | int | None = None,
     assessment_name: str | None = None,
+    *,
+    dry_run: bool = True,
 ) -> dict:
     """Import a portal-format CSV into the class diary.
 
@@ -2037,10 +2118,22 @@ def import_diary_grades(
             first assessment available.
         assessment_name: filter by name (for example ``A1/03``), instead of
             ``assessment``.
+        dry_run: when True (the default), do not upload the file.
 
     Returns:
         ``{success, status_code, message, assessment}``.
     """
+    if dry_run:
+        return {
+            "success": True,
+            "dry_run": True,
+            "action": "import_diary_grades",
+            "dof": str(dof),
+            "csv_path": csv_path,
+            "assessment": None,
+            "status_code": None,
+            "message": "Would import the CSV into the diary. No request was sent.",
+        }
     assessments = list_diary_assessments(session, dof)
     if not assessments:
         raise RuntimeError(f"No assessment was found in the diary for dof={dof}.")
@@ -2172,6 +2265,8 @@ def post_diary_grades(
     assessment: str | int = 3,
     cod_tipo_nota: str = "24",
     nota_seq: str = "1",
+    *,
+    dry_run: bool = True,
 ) -> dict:
     """Post grades straight into the diary via saveNota, one student at a time.
 
@@ -2190,11 +2285,24 @@ def post_diary_grades(
         assessment: assessment sequence (for example 3 for A1/03).
         cod_tipo_nota: grade-type code (default ``"24"``).
         nota_seq: grade sequence inside the assessment (default ``"1"``).
+        dry_run: when True (the default), do not call saveNota.
 
     Returns:
         ``{total, success, failed, not_found, results}``.
+        ``success`` is how many grades were stored, not a boolean.
         Each result is ``{ra, name, cn, nota, success, response}``.
     """
+    if dry_run:
+        return {
+            "dry_run": True,
+            "action": "post_diary_grades",
+            "dof": str(dof),
+            "total": len(grades),
+            "success": 0,
+            "failed": 0,
+            "not_found": [],
+            "results": [],
+        }
     assessment = str(assessment)
 
     # 1. Busca e parseia a tabela de notas
@@ -2329,6 +2437,7 @@ def post_diary_grades(
 
     n_total = len(grades)
     return {
+        "dry_run": False,
         "total":           n_total,
         "success":         n_success,
         "failed":           n_total - n_success - len(not_found),
