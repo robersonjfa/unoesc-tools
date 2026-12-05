@@ -296,15 +296,42 @@ def get_course_structure(
 _ACTIVITY_TYPES = ("url", "folder", "hsuforum", "assign", "quiz")
 
 
-def _get_sesskey(session: Session, course_id: str) -> str:
-    """Read the sesskey from the course page."""
-    resp = session.get(f"{MOODLE_BASE}/course/view.php", params={"id": course_id})
-    m = re.search(r'name="sesskey"\s+value="([^"]+)"', resp.text)
-    if not m:
-        m = re.search(r'"sesskey"\s*:\s*"([^"]+)"', resp.text)
-    if not m:
+def _read_sesskey(html: str) -> str | None:
+    match = re.search(r'name="sesskey"\s+value="([^"]+)"', html)
+    if not match:
+        match = re.search(r'"sesskey"\s*:\s*"([^"]+)"', html)
+    return match.group(1) if match else None
+
+
+def _sesskey_cache(session) -> dict:
+    cache = getattr(session, "_unoesc_sesskeys", None)
+    if isinstance(cache, dict):
+        return cache
+    cache = {}
+    try:
+        session._unoesc_sesskeys = cache
+    except Exception:
+        return cache
+    return cache
+
+
+def _get_sesskey(session: Session, course_id: str, html: str | None = None) -> str:
+    """Read the sesskey from the course page.
+
+    Reuses a key already stored on this session, and a page the caller
+    already fetched, so a write does not GET the course again just for it.
+    """
+    cache = _sesskey_cache(session)
+    if html is None and course_id in cache:
+        return cache[course_id]
+    if html is None:
+        resp = session.get(f"{MOODLE_BASE}/course/view.php", params={"id": course_id})
+        html = resp.text
+    key = _read_sesskey(html)
+    if not key:
         raise RuntimeError("sesskey was not found on the Moodle course page.")
-    return m.group(1)
+    cache[course_id] = key
+    return key
 
 
 def _parse_mform(html: str, form_action_substr: str | None = None) -> tuple[object, dict[str, str]]:
@@ -532,7 +559,7 @@ def create_section(
     nums = [int(x) for x in re.findall(r'id="section-(\d+)"', resp.text)]
     last_num = max(nums) if nums else max(0, len(before) - 1)
     insert_at = position if position is not None else (last_num + 1)
-    sesskey = _get_sesskey(session, course_id)
+    sesskey = _get_sesskey(session, course_id, html=resp.text)
 
     if dry_run:
         return {

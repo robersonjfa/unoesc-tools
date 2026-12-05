@@ -147,6 +147,11 @@ def test_create_section_dry_run_does_not_write():
     assert f"{BASE}/course/changenumsections.php" not in called_urls
     assert f"{BASE}/course/editsection.php" not in called_urls
     assert len(session.sections) == len(INITIAL_SECTIONS)
+    view_gets = [
+        call for call in session.calls
+        if call[0] == "GET" and call[1].endswith("/course/view.php")
+    ]
+    assert len(view_gets) == 2
 
 
 def test_create_section_finds_new_section_despite_editing_mode():
