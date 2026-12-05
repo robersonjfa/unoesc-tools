@@ -8,10 +8,12 @@ name, so the list_sections() regex matches nothing. The fix turns editing off
 before comparing. test_create_section_finds_new_section_despite_editing_mode
 is the regression: the old order (editing turned off only at the end) fails it.
 """
+import inspect
 import warnings
 from urllib.parse import parse_qs, urlsplit
 
-from unoesc.moodle import create_section, list_sections, update_section
+from unoesc.moodle import create_section, list_sections, open_course, update_section
+from unoesc.portal import post_absences, save_meeting_attendance
 
 BASE = "https://on.unoesc.edu.br"
 
@@ -191,6 +193,42 @@ def test_update_section_dry_run_changes_nothing():
     assert current_name == "Aula - 01/10/2026"
     called_urls = {base for method, base, _ in session.calls if method == "POST"}
     assert f"{BASE}/course/editsection.php" not in called_urls
+
+
+def test_absence_writes_default_to_dry_run():
+    """Writes that already take dry_run must not post unless it is turned off."""
+    assert inspect.signature(save_meeting_attendance).parameters["dry_run"].default is True
+    assert inspect.signature(post_absences).parameters["dry_run"].default is True
+
+
+class _JsonResponse:
+    def __init__(self, body):
+        self._body = body
+
+    def json(self):
+        return self._body
+
+
+class _RedirectResponse:
+    def __init__(self, url):
+        self.url = url
+
+
+class _SsoSession:
+    def post(self, url, data=None, headers=None, allow_redirects=True):
+        return _JsonResponse({"url": "https://on.unoesc.edu.br/auth/sso"})
+
+    def get(self, url, allow_redirects=True):
+        return _RedirectResponse("https://on.unoesc.edu.br/login/index.php")
+
+
+def test_open_course_raises_when_sso_has_no_course_id():
+    try:
+        open_course(_SsoSession(), "1414934")
+    except RuntimeError as exc:
+        assert "course id" in str(exc)
+    else:
+        raise AssertionError("open_course returned without a course id")
 
 
 def test_update_section_accepts_deprecated_nome_keyword():
