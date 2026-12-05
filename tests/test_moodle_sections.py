@@ -1,14 +1,14 @@
-"""Testes de unoesc/moodle.py (seções) usando uma sessão falsa — sem rede, sem credencial.
+"""Tests for unoesc/moodle.py sections, using a fake session. No network, no credentials.
 
-Cobre o bug real encontrado em produção: create_section(dry_run=False) marcava
-success=False mesmo tendo criado a seção, porque comparava list_sections()
-"antes/depois" com o modo de edição do curso ligado — e em modo de edição o
-Moodle troca o <a> de cada seção por itens de menu ("Ver", "Link permanente"),
-sem o nome, quebrando a regex de list_sections(). A correção desliga o modo de
-edição antes de comparar. test_create_section_detects_new_section_with_editing_bug
-é o teste de regressão: com o código antigo (editing só desligado no final) ele
-falharia.
+Covers a production bug: create_section(dry_run=False) reported success=False
+even after creating the section, because it compared list_sections() before
+and after while course editing was still on. In editing mode Moodle replaces
+each section <a> with menu items ("Ver", "Link permanente") and drops the
+name, so the list_sections() regex matches nothing. The fix turns editing off
+before comparing. test_create_section_finds_new_section_despite_editing_mode
+is the regression: the old order (editing turned off only at the end) fails it.
 """
+import warnings
 from urllib.parse import parse_qs, urlsplit
 
 from unoesc.moodle import create_section, list_sections, update_section
@@ -24,27 +24,24 @@ class FakeResponse:
 
 
 class FakeMoodleSession:
-    """Simula o suficiente do Moodle ON pra testar seções sem rede real.
+    """Enough of Moodle ON to test sections without a real network.
 
-    secoes: lista ordenada de {"section_id": str, "nome": str}.
+    sections: ordered list of {"section_id": str, "name": str}.
     """
 
-    def __init__(self, secoes):
-        self.secoes = [dict(s) for s in secoes]  # cópia profunda — testes não compartilham dict
+    def __init__(self, sections):
+        self.sections = [dict(s) for s in sections]
         self.editing = False
         self.sesskey = "testsesskey123"
         self.calls: list[tuple[str, str, dict]] = []
-        self._proximo_id = 900000
-
-    # -- HTML simulado -------------------------------------------------------
+        self._next_id = 900000
 
     def _html_view(self):
-        itens = []
-        for i, s in enumerate(self.secoes):
+        items = []
+        for i, s in enumerate(self.sections):
             url = f"{BASE}/course/section.php?id={s['section_id']}"
             if self.editing:
-                # Em modo de edição o nome não fica num <a> simples — some,
-                # e aparecem itens de menu no lugar (comportamento real do Moodle).
+                # Editing mode drops the plain <a> title and shows menu items.
                 link = (
                     f'<a href="{url}" class="dropdown-item view menu-action" '
                     f'role="menuitem" tabindex="-1" title="Ver">Ver</a>'
@@ -52,18 +49,18 @@ class FakeMoodleSession:
                     f'role="menuitem" tabindex="-1" title="Link permanente">Link permanente</a>'
                 )
             else:
-                link = f'<a href="{url}">{s["nome"]}</a>'
-            itens.append(f'<li id="section-{i}">{link}</li>')
+                link = f'<a href="{url}">{s["name"]}</a>'
+            items.append(f'<li id="section-{i}">{link}</li>')
         sesskey_field = f'<input type="hidden" name="sesskey" value="{self.sesskey}">'
-        return "<html><body>" + sesskey_field + "<ul>" + "".join(itens) + "</ul></body></html>"
+        return "<html><body>" + sesskey_field + "<ul>" + "".join(items) + "</ul></body></html>"
 
     def _html_editsection(self, section_id):
-        sec = next(s for s in self.secoes if s["section_id"] == section_id)
+        sec = next(s for s in self.sections if s["section_id"] == section_id)
         return (
             '<html><body><form method="post" action="/course/editsection.php">'
             f'<input type="hidden" name="id" value="{section_id}">'
             f'<input type="hidden" name="sesskey" value="{self.sesskey}">'
-            f'<input type="text" name="name" value="{sec["nome"]}">'
+            f'<input type="text" name="name" value="{sec["name"]}">'
             '<select name="visible">'
             '<option value="1" selected>Mostrar</option>'
             '<option value="0">Ocultar</option>'
@@ -72,10 +69,8 @@ class FakeMoodleSession:
             "</form></body></html>"
         )
 
-    # -- API no formato requests.Session --------------------------------------
-
     def get(self, url, params=None, allow_redirects=True, **kwargs):
-        base, query = self._dividir(url, params)
+        base, query = self._split_url(url, params)
         self.calls.append(("GET", base, query))
         if base.endswith("/course/view.php"):
             if "edit" in query:
@@ -83,126 +78,127 @@ class FakeMoodleSession:
             return FakeResponse(self._html_view(), url=url)
         if base.endswith("/course/changenumsections.php"):
             insert_at = int(query["insertsection"])
-            novo_id = str(self._proximo_id)
-            self._proximo_id += 1
-            self.secoes.insert(insert_at, {"section_id": novo_id, "nome": "Nova seção"})
+            new_id = str(self._next_id)
+            self._next_id += 1
+            self.sections.insert(insert_at, {"section_id": new_id, "name": "New section"})
             return FakeResponse("", url=url)
         if base.endswith("/course/editsection.php"):
             return FakeResponse(self._html_editsection(query["id"]), url=url)
-        raise AssertionError(f"GET não mapeado no fake: {base}")
+        raise AssertionError(f"Unmapped GET in the fake session: {base}")
 
     def post(self, url, data=None, allow_redirects=True, **kwargs):
-        base, _ = self._dividir(url, None)
+        base, _ = self._split_url(url, None)
         data = dict(data or {})
         self.calls.append(("POST", base, data))
         if base.endswith("/course/editsection.php"):
             sid = data.get("id")
-            for s in self.secoes:
+            for s in self.sections:
                 if s["section_id"] == sid:
-                    s["nome"] = data.get("name", s["nome"])
+                    s["name"] = data.get("name", s["name"])
             return FakeResponse("", status_code=200, url=url)
-        raise AssertionError(f"POST não mapeado no fake: {base}")
+        raise AssertionError(f"Unmapped POST in the fake session: {base}")
 
     @staticmethod
-    def _dividir(url, params):
-        partes = urlsplit(url)
-        base = f"{partes.scheme}://{partes.netloc}{partes.path}"
-        query = {k: v[0] for k, v in parse_qs(partes.query).items()}
+    def _split_url(url, params):
+        parts = urlsplit(url)
+        base = f"{parts.scheme}://{parts.netloc}{parts.path}"
+        query = {k: v[0] for k, v in parse_qs(parts.query).items()}
         if params:
             query.update({k: str(v) for k, v in params.items()})
         return base, query
 
 
-SECOES_INICIAIS = [
-    {"section_id": "100", "nome": "Apresentação"},
-    {"section_id": "101", "nome": "Aula - 01/10/2026"},
-    {"section_id": "102", "nome": "Aula - 08/10/2026"},
+INITIAL_SECTIONS = [
+    {"section_id": "100", "name": "Apresentação"},
+    {"section_id": "101", "name": "Aula - 01/10/2026"},
+    {"section_id": "102", "name": "Aula - 08/10/2026"},
 ]
 
 
-def test_list_sections_le_nomes_reais_com_edicao_desligada():
-    s = FakeMoodleSession(SECOES_INICIAIS)
-    secoes = list_sections(s, "9999")
-    assert [sec["nome"] for sec in secoes] == ["Apresentação", "Aula - 01/10/2026", "Aula - 08/10/2026"]
-    assert [sec["section_id"] for sec in secoes] == ["100", "101", "102"]
+def test_list_sections_reads_real_names_when_editing_is_off():
+    session = FakeMoodleSession(INITIAL_SECTIONS)
+    sections = list_sections(session, "9999")
+    assert [sec["name"] for sec in sections] == ["Apresentação", "Aula - 01/10/2026", "Aula - 08/10/2026"]
+    assert [sec["section_id"] for sec in sections] == ["100", "101", "102"]
 
 
-def test_list_sections_nao_encontra_nomes_com_edicao_ligada():
-    """Documenta a limitação real do Moodle: com o modo de edição ligado, o
-    <a> de cada seção não traz mais o nome (vira menu "Ver"/"Link permanente").
-    Por isso create_section() precisa desligar o modo de edição antes de
-    comparar antes/depois — ver test_create_section_detecta_secao_nova_* abaixo.
+def test_list_sections_misses_names_when_editing_is_on():
+    """Editing mode replaces each section link with the "Ver" / "Link permanente" menu.
+
+    create_section() must turn editing off before the before/after compare.
     """
-    s = FakeMoodleSession(SECOES_INICIAIS)
-    s.editing = True
-    secoes = list_sections(s, "9999")
-    assert secoes == []
+    session = FakeMoodleSession(INITIAL_SECTIONS)
+    session.editing = True
+    sections = list_sections(session, "9999")
+    assert sections == []
 
 
-def test_create_section_dry_run_nao_escreve_nada():
-    s = FakeMoodleSession(SECOES_INICIAIS)
-    resultado = create_section(s, "9999", "Aula - 22/10/2026", position=2, dry_run=True)
+def test_create_section_dry_run_does_not_write():
+    session = FakeMoodleSession(INITIAL_SECTIONS)
+    result = create_section(session, "9999", "Aula - 22/10/2026", position=2, dry_run=True)
 
-    assert resultado["success"] is True
-    assert resultado["dry_run"] is True
-    assert resultado["section_id"] is None
-    assert resultado["position"] == 2
-    # nenhuma chamada de mutação (changenumsections/editsection) foi feita
-    bases_chamadas = {base for _, base, _ in s.calls}
-    assert f"{BASE}/course/changenumsections.php" not in bases_chamadas
-    assert f"{BASE}/course/editsection.php" not in bases_chamadas
-    # e a seção não foi de fato criada
-    assert len(s.secoes) == len(SECOES_INICIAIS)
+    assert result["success"] is True
+    assert result["dry_run"] is True
+    assert result["section_id"] is None
+    assert result["position"] == 2
+    called_urls = {base for _, base, _ in session.calls}
+    assert f"{BASE}/course/changenumsections.php" not in called_urls
+    assert f"{BASE}/course/editsection.php" not in called_urls
+    assert len(session.sections) == len(INITIAL_SECTIONS)
 
 
-def test_create_section_detecta_secao_nova_mesmo_com_bug_do_modo_de_edicao():
-    """Teste de regressão do bug real: antes da correção, create_section(dry_run=False)
-    chamava list_sections() pra comparar "antes/depois" enquanto o modo de edição
-    ainda estava ligado, e o Moodle não mostra o nome das seções nesse modo — a
-    seção nova nunca era encontrada, mesmo tendo sido criada (success=False falso).
-    """
-    s = FakeMoodleSession(SECOES_INICIAIS)
+def test_create_section_finds_new_section_despite_editing_mode():
+    """Regression: comparing list_sections() while editing is still on hides the new section."""
+    session = FakeMoodleSession(INITIAL_SECTIONS)
 
-    resultado = create_section(s, "9999", "Aula - 22/10/2026", position=2, dry_run=False)
+    result = create_section(session, "9999", "Aula - 22/10/2026", position=2, dry_run=False)
 
-    assert resultado["success"] is True, resultado
-    assert resultado["dry_run"] is False
-    assert resultado["section_id"] is not None
-    assert resultado["position"] == 2
+    assert result["success"] is True, result
+    assert result["dry_run"] is False
+    assert result["section_id"] is not None
+    assert result["position"] == 2
 
-    # a seção realmente existe, na posição certa, com o nome certo
-    secoes_finais = list_sections(s, "9999")
-    assert secoes_finais[2]["nome"] == "Aula - 22/10/2026"
-    assert secoes_finais[2]["section_id"] == resultado["section_id"]
-    assert len(secoes_finais) == len(SECOES_INICIAIS) + 1
-
-    # o modo de edição não ficou ligado no curso depois de terminar
-    assert s.editing is False
+    final_sections = list_sections(session, "9999")
+    assert final_sections[2]["name"] == "Aula - 22/10/2026"
+    assert final_sections[2]["section_id"] == result["section_id"]
+    assert len(final_sections) == len(INITIAL_SECTIONS) + 1
+    assert session.editing is False
 
 
-def test_create_section_ao_final_na_posicao_padrao():
-    s = FakeMoodleSession(SECOES_INICIAIS)
-    resultado = create_section(s, "9999", "Avaliação final", dry_run=False)
-    assert resultado["success"] is True
-    assert resultado["position"] == len(SECOES_INICIAIS)
-    secoes_finais = list_sections(s, "9999")
-    assert secoes_finais[-1]["nome"] == "Avaliação final"
+def test_create_section_appends_at_the_default_position():
+    session = FakeMoodleSession(INITIAL_SECTIONS)
+    result = create_section(session, "9999", "Avaliação final", dry_run=False)
+    assert result["success"] is True
+    assert result["position"] == len(INITIAL_SECTIONS)
+    final_sections = list_sections(session, "9999")
+    assert final_sections[-1]["name"] == "Avaliação final"
 
 
-def test_update_section_renomeia_com_a_sessao_correta():
-    s = FakeMoodleSession(SECOES_INICIAIS)
-    resultado = update_section(s, "101", nome="Aula - 05/10/2026", dry_run=False)
-    assert resultado["success"] is True
-    nome_atual = next(sec["nome"] for sec in s.secoes if sec["section_id"] == "101")
-    assert nome_atual == "Aula - 05/10/2026"
+def test_update_section_renames_with_the_right_session():
+    session = FakeMoodleSession(INITIAL_SECTIONS)
+    result = update_section(session, "101", name="Aula - 05/10/2026", dry_run=False)
+    assert result["success"] is True
+    current_name = next(sec["name"] for sec in session.sections if sec["section_id"] == "101")
+    assert current_name == "Aula - 05/10/2026"
 
 
-def test_update_section_dry_run_nao_altera_nada():
-    s = FakeMoodleSession(SECOES_INICIAIS)
-    resultado = update_section(s, "101", nome="Nome que não deveria ser salvo", dry_run=True)
-    assert resultado["success"] is True
-    assert resultado["dry_run"] is True
-    nome_atual = next(sec["nome"] for sec in s.secoes if sec["section_id"] == "101")
-    assert nome_atual == "Aula - 01/10/2026"
-    bases_chamadas = {base for metodo, base, _ in s.calls if metodo == "POST"}
-    assert f"{BASE}/course/editsection.php" not in bases_chamadas
+def test_update_section_dry_run_changes_nothing():
+    session = FakeMoodleSession(INITIAL_SECTIONS)
+    result = update_section(session, "101", name="Name that must not be saved", dry_run=True)
+    assert result["success"] is True
+    assert result["dry_run"] is True
+    current_name = next(sec["name"] for sec in session.sections if sec["section_id"] == "101")
+    assert current_name == "Aula - 01/10/2026"
+    called_urls = {base for method, base, _ in session.calls if method == "POST"}
+    assert f"{BASE}/course/editsection.php" not in called_urls
+
+
+def test_update_section_accepts_deprecated_nome_keyword():
+    session = FakeMoodleSession(INITIAL_SECTIONS)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", DeprecationWarning)
+        result = update_section(session, "101", nome="Aula - 05/10/2026", dry_run=True)
+    assert result["success"] is True
+    assert any(issubclass(item.category, DeprecationWarning) for item in caught)
+    current_name = next(sec["name"] for sec in session.sections if sec["section_id"] == "101")
+    assert current_name == "Aula - 01/10/2026"
