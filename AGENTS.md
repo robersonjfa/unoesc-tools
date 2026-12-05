@@ -1,91 +1,93 @@
-# unoesc-tools — instruções para agentes de IA
+# unoesc-tools — instructions for AI agents
 
-Este arquivo é lido por agentes de código (Codex, Cursor, opencode, T3 Code, Copilot, VS Code e outros).
-Ele diz o que é o projeto, o que **nunca** fazer e onde mexer. Leia antes de qualquer alteração.
+Coding agents (Codex, Cursor, opencode, T3 Code, Copilot, VS Code, and others) read this file.
+It says what the project is, what to never do, and where to edit. Read it before changing anything.
 
-## O que é
+## What it is
 
-Pacote Python (`import unoesc`) que automatiza o Portal de Ensino UNOESC (`acad.unoesc.edu.br`) e o Moodle ON
-(`on.unoesc.edu.br`): disciplinas, diário de classe, plano de ensino, notas, presença, mensagens, trilha do Moodle
-e exportação de questionários/banco de questões. É usado por professores — não é um projeto de brinquedo:
-as funções de escrita mexem na vida acadêmica de alunos reais.
+Python package (`import unoesc`) that automates the UNOESC teaching portal (`acad.unoesc.edu.br`) and Moodle ON
+(`on.unoesc.edu.br`): disciplines, class diary, teaching plan, grades, attendance, messages, the Moodle trail,
+and quiz/question-bank export. Professors use it. Write functions change real students' academic records.
 
-## Regras invioláveis
+## Rules that do not bend
 
-1. **Credencial nunca entra em código, prompt, log, commit ou mensagem.** Ela vem de `UNOESC_USUARIO` /
-   `UNOESC_SENHA` no ambiente, ou de um arquivo com permissão `600` que o processo lê e exporta. Se você não tem a
-   credencial, **peça ao humano** — não procure, não adivinhe, não tente várias senhas.
-2. **`dry_run=True` é o padrão e permanece assim.** Toda função que escreve (sync de trilha, criar seção, criar
-   atividade, lançar notas) tem `dry_run` e ele só é desligado com autorização explícita do humano, na conversa.
-   Mostre a prévia do que vai acontecer antes de executar.
-3. **Nada apaga.** Não existe remoção implementada e não é para inventar uma.
-4. **Mensagem para aluno e lançamento de nota só com ordem explícita.** `send_message_to_students`,
+1. **A credential never goes into code, a prompt, a log, a commit, or a message.** It comes from `UNOESC_USUARIO` /
+   `UNOESC_SENHA` in the environment, or from a mode-`600` file the process reads and exports. If you do not have
+   it, **ask the human**. Do not search, guess, or try passwords.
+2. **`dry_run=True` is the default and stays that way.** Every write (trail sync, create section, create activity,
+   post grades, save attendance, post absences) takes `dry_run` and it is turned off only with an explicit order
+   from the human, in the conversation. Show the preview before running.
+3. **Nothing is deleted.** Do not add a delete operation.
+4. **A message to a student or a grade post only happens on an explicit order.** `send_message_to_students`,
    `send_message_to_classes`, `notify_students`, `send_on_notification`, `post_diary_grades`,
-   `import_diary_grades` e `post_absences` afetam pessoas reais. Confirme com o humano o alvo (turma, aluno,
-   valor) antes de rodar — e prefira sempre a versão de leitura primeiro, para conferir.
-5. **Nunca invente dado acadêmico.** Se a fonte não respondeu, diga que não respondeu. Não complete nota, turma,
-   nome de aluno ou conteúdo de plano de cabeça.
-6. **Dado pessoal de aluno é sensível.** Não despeje lista de alunos, telefone, e-mail ou relatório em log,
-   arquivo temporário ou lugar fora do repositório do trabalho.
+   `import_diary_grades`, `post_absences`, and `save_meeting_attendance` affect real people. Confirm the target
+   (class, student, value) and prefer the matching read first.
+5. **Never invent academic data.** If the source did not answer, say it did not answer. Do not fill in a grade,
+   a class, a student name, or plan text.
+6. **Student personal data is sensitive.** Do not dump a student list, phone, email, or report into a log, a temp
+   file, or anywhere outside the working repository.
 
-## Ambiente
+## Environment
 
 ```bash
-pip install -e .          # ou: pip install -r requirements.txt
+pip install -e .          # or: pip install -r requirements.txt
 export UNOESC_USUARIO="12345"
-export UNOESC_SENHA="..."  # nunca escreva isso em arquivo versionado
+export UNOESC_SENHA="..."  # never write this in a tracked file
 ```
 
-Python 3.9+. A sessão (cookies) fica em `~/.unoesc_session.json` com permissão `600`; expirada, `open_session()`
-autentica de novo sozinha.
+Python >= 3.10 (`pyproject.toml`). Session cookies live in `~/.unoesc_session.json` with mode `600`. When the
+session expires, `open_session()` logs in again. `open_course()` raises `RuntimeError` if SSO does not return a
+course id.
 
-## Por onde começar
+## Where to start
 
-- `unoesc/__init__.py` — reexporta as 76 funções públicas. É o mapa do que existe.
-- `unoesc/portal.py` — Portal UNOESC (disciplinas, diário, plano de ensino, notas, mensagens, relatórios).
-- `unoesc/moodle.py` — Moodle ON (curso, seções, atividades, escrita com `dry_run`).
-- `unoesc/grades.py` — exportação de notas (CSV, Excel, por atividade, formato do diário).
-- `unoesc/quiz_export.py` — questionários e banco de questões para DOCX/PDF.
-- `examples/` — um script por fluxo, todos rodáveis. **Comece por aqui** para ver o uso real de cada função.
-- `README.md` — referência completa da API.
+- `unoesc/__init__.py` — re-exports the public functions. This is the map.
+- `unoesc/portal.py` — UNOESC portal (disciplines, diary, teaching plan, grades, messages, reports).
+- `unoesc/moodle.py` — Moodle ON (course, sections, activities, writes with `dry_run`).
+- `unoesc/grades.py` — grade export (CSV, Excel, per activity, diary format).
+- `unoesc/quiz_export.py` — quizzes and the question bank to DOCX/PDF.
+- `examples/` — one script per flow, all runnable. **Start here** to see real use.
+- `README.md` — API reference.
 
-## Convenções do código
+Public names are English (`list_disciplines`, `create_activity`). Return keys are English too (`name`, `code`,
+`meeting_id`, `success`, `message`, `role`). `dof` stays: it is the portal's offering id. An old keyword such as
+`nome=` or `ano_periodo=` still works and emits `DeprecationWarning`.
 
-- Funções em inglês, no estilo `list_`, `get_`, `find_`, `create_`, `update_`, `export_`, `post_` (ex.:
-  `list_disciplines`, `create_activity`); docstring continua em português.
-- Função fina: monta a requisição, valida, devolve `dict`/`list` — sem regra de negócio escondida.
-- A primeira coisa que quase toda função recebe é a `session` autenticada.
-- Toda função de escrita aceita `dry_run` e devolve o que *seria* feito quando ele está ligado.
-- Ao adicionar função pública, exporte-a em `unoesc/__init__.py` (`from .modulo import ...` **e** `__all__`) —
-  e cite na tabela do README. Já houve função documentada que não existia; não repita isso.
+## Code conventions
 
-## Como testar sem estragar nada
+- Names use `list_`, `get_`, `find_`, `create_`, `update_`, `export_`, `post_`.
+- A function builds the request, validates, and returns `dict` / `list`. No hidden business rule.
+- Almost every function takes the authenticated `session` first.
+- Every write accepts `dry_run` and, when it is on, returns what *would* happen.
+- When you add a public function, export it in `unoesc/__init__.py` (`from .module import ...` **and** `__all__`)
+  and add it to the README table. A documented function that did not exist has happened before.
 
-1. Rode primeiro o exemplo correspondente em `examples/` — ele é somente leitura, na maioria dos casos.
-2. Use as funções de leitura (`list_*`, `get_*`, `find_*`, `analyze_*`) para descobrir os termos reais de busca:
-   `discipline_query`, `section_query`, `activity_query`.
-3. Em escrita: `dry_run=True`, mostre a prévia, só depois execute.
-4. Não crie turma, aluno, mensagem ou nota de teste em ambiente real.
+## How to test without breaking anything
 
-## Testes automatizados (`tests/`)
+1. Run the matching script in `examples/` first. Most of them are read-only.
+2. Use the read functions (`list_*`, `get_*`, `find_*`, `analyze_*`) to learn the real search terms:
+   `discipline_query`, `section_query`, `activity_query`. The portal code looks like `10276/EAD54-13`.
+3. For a write: `dry_run=True`, show the preview, and only then execute.
+4. Do not create a class, a student, a message, or a grade in the real environment as a test.
+
+## Automated tests (`tests/`)
 
 ```bash
 pip install -e ".[dev]"
 pytest
 ```
 
-Não usam rede nem credencial — testam contra uma sessão falsa (`FakeMoodleSession`
-em `tests/test_moodle_sections.py`) que simula o HTML real do Moodle, incluindo
-casos de borda já encontrados em produção (ex.: o modo de edição do curso troca
-o `<a>` de cada seção por itens de menu, sem o nome — isso já quebrou
-`create_section()` uma vez). Ao corrigir um bug de parsing/escrita, adicione o
-teste de regressão correspondente nesse estilo em vez de só corrigir e seguir.
+They do not use the network or a credential. They run against a fake session (`FakeMoodleSession` in
+`tests/test_moodle_sections.py`) that imitates real Moodle HTML, including an edge case from production: course
+editing replaces each section `<a>` with menu items and drops the name, which once broke `create_section()`.
+When you fix a parse or write bug, add a regression test in that style.
 
-## Erros comuns
+## Common errors
 
-| Sintoma | Causa provável |
+| Symptom | Likely cause |
 |---|---|
-| `Login falhou` | credencial ausente/expirada, ou variável de ambiente não exportada no processo |
-| Busca não encontra a disciplina | o termo tem que casar com o formato do portal (`10276/EAD54-13`) — liste antes de buscar |
-| Sessão do Moodle cai | o SSO expira: chame `open_course()` de novo |
-| Exportação vazia | quiz sem tentativa ou banco de questões vazio — confira com `analyze_quiz` antes |
+| `Login failed` | missing or expired credential, or the env var is not exported in this process |
+| Discipline search misses | the query must match the portal format (`10276/EAD54-13`). List first |
+| Moodle session drops | SSO expired: call `open_course()` again |
+| `Moodle course id was not found after SSO` | the portal did not return a course URL with `id=` |
+| Empty export | quiz with no attempt, or an empty question bank. Check with `analyze_quiz` first |

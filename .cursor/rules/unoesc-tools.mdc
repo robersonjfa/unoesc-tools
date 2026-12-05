@@ -1,26 +1,27 @@
 ---
-description: Regras do unoesc-tools (Portal UNOESC + Moodle ON) — credenciais, dry_run e escrita segura
+description: unoesc-tools rules (UNOESC portal + Moodle ON) — credentials, dry_run, and safe writes
 globs:
 alwaysApply: true
 ---
 
 # unoesc-tools
 
-Pacote Python que automatiza o Portal de Ensino UNOESC e o Moodle ON, usado por professores.
-As instruções completas estão em `AGENTS.md` na raiz do repositório — leia antes de alterar o código.
+Python package that automates the UNOESC teaching portal and Moodle ON, used by professors.
+The full instructions are in `AGENTS.md` at the repository root. Read that before changing code.
 
-O essencial:
+The short version:
 
-1. **Credencial nunca entra em código, prompt, log ou commit.** Vem de `UNOESC_USUARIO` / `UNOESC_SENHA` no
-   ambiente ou de arquivo com permissão `600`. Se não tiver, pergunte ao humano.
-2. **`dry_run=True` é o padrão e continua assim.** Mostre a prévia do que será escrito e espere confirmação.
-3. **Nada apaga.** Não implemente remoção.
-4. **Mensagem para aluno e lançamento de nota só com ordem explícita** — `send_message_to_students`,
+1. **A credential never goes into code, a prompt, a log, or a commit.** It comes from `UNOESC_USUARIO` /
+   `UNOESC_SENHA` in the environment, or from a mode-`600` file. If you do not have it, ask the human.
+2. **`dry_run=True` is the default and stays that way.** Show the preview of what would be written and wait
+   for confirmation. That includes `save_meeting_attendance` and `post_absences`.
+3. **Nothing is deleted.** Do not implement removal.
+4. **A student message or a grade post only happens on an explicit order** — `send_message_to_students`,
    `send_message_to_classes`, `notify_students`, `send_on_notification`, `post_diary_grades`,
-   `import_diary_grades`, `post_absences`. Use a leitura equivalente para conferir antes.
-5. **Nunca invente dado acadêmico** (nota, turma, aluno, conteúdo de plano). Fonte que não respondeu é fonte que
-   não respondeu.
-6. **Dado pessoal de aluno não vai para log nem arquivo temporário.**
+   `import_diary_grades`, `post_absences`, `save_meeting_attendance`. Read the matching data first.
+5. **Never invent academic data** (grade, class, student, plan text). A source that did not answer did not answer.
+6. **Student personal data does not go into a log or a temp file.**
 
-Comece lendo `unoesc/__init__.py` (mapa das funções públicas), `examples/` (um script por fluxo) e `README.md`
-(referência da API). Ao criar função pública, exporte em `unoesc/__init__.py` e cite na tabela do README.
+Start with `unoesc/__init__.py` (public functions), `examples/` (one script per flow), and `README.md`.
+When you add a public function, export it in `unoesc/__init__.py` and add it to the README table.
+Public names and return keys are English. `dof` stays. Old keywords emit `DeprecationWarning`.
