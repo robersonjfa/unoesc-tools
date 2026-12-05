@@ -228,12 +228,34 @@ class _SsoSession:
 
 
 def test_open_course_raises_when_sso_has_no_course_id():
+    from unoesc.errors import ParseError
+
     try:
         open_course(_SsoSession(), "1414934")
-    except RuntimeError as exc:
+    except ParseError as exc:
         assert "course id" in str(exc)
     else:
         raise AssertionError("open_course returned without a course id")
+
+
+def test_open_course_retries_one_transport_error():
+    import requests
+
+    class _Flaky:
+        def __init__(self):
+            self.posts = 0
+
+        def post(self, url, data=None, headers=None, allow_redirects=True):
+            self.posts += 1
+            if self.posts == 1:
+                raise requests.ConnectionError("reset")
+            return _JsonResponse({"url": "https://on.unoesc.edu.br/course/view.php?id=42"})
+
+        def get(self, url, allow_redirects=True):
+            return _RedirectResponse(url)
+
+    _session, course_id = open_course(_Flaky(), "1414934")
+    assert course_id == "42"
 
 
 def test_update_section_accepts_deprecated_nome_keyword():

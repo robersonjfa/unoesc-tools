@@ -16,6 +16,7 @@ import subprocess
 import sys
 import requests
 from requests import Session
+from .errors import LoginFailed
 
 BASE_URL = "https://acad.unoesc.edu.br/academico"
 SESSION_FILE = os.path.expanduser("~/.unoesc_session.json")
@@ -126,7 +127,7 @@ def _do_login():
         if sys.platform == "darwin" and not os.environ.get("UNOESC_SENHA"):
             print("Incorrect credentials. Try again.")
             return _do_login()
-        raise RuntimeError("Login failed. Check UNOESC_USUARIO and UNOESC_SENHA.")
+        raise LoginFailed("Login failed. Check UNOESC_USUARIO and UNOESC_SENHA.")
     _save_session(requests.utils.dict_from_cookiejar(session.cookies))
     print("Login succeeded.")
     return session
