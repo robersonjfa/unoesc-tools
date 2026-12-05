@@ -1,7 +1,7 @@
-"""Atualizar datas de uma atividade Moodle (dry_run por padrão).
+"""Update dates on a Moodle activity (dry_run by default).
 
-Padrão inspirado no py-moodle ``update_generic_module``:
-GET modedit → preserva form → aplica só os campos pedidos.
+Same idea as py-moodle ``update_generic_module``:
+GET modedit, keep the form, apply only the fields you asked for.
 """
 import unoesc
 

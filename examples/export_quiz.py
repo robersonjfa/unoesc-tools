@@ -1,7 +1,7 @@
 """
-Exemplo: exportar questionário Moodle para DOCX e PDF.
+Example: export a Moodle quiz to DOCX and PDF.
 
-Ajuste os parâmetros abaixo para sua discipline/atividade.
+Adjust the settings below for your discipline and activity.
 """
 import unoesc
 

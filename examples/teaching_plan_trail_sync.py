@@ -1,6 +1,6 @@
-"""Preview da sincronização plano → trilha Moodle (somente dry_run).
+"""Preview a plan-to-Moodle trail sync (dry_run only).
 
-Não cria nem altera seções/atividades enquanto dry_run=True (padrão).
+Does not create or change sections or activities while dry_run=True (the default).
 """
 import unoesc
 

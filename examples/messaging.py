@@ -1,7 +1,7 @@
 """
-Exemplo: comunicação com estudantes (message do portal + push Unoesc ON).
+Example: contact students (portal message and Unoesc ON push).
 
-Descomente os blocos de envio apenas quando quiser disparar de fato.
+Uncomment a send block only when you mean to deliver it.
 """
 import unoesc
 

@@ -1,7 +1,7 @@
-"""Exemplo: listar encontros e consultar/lançar faltas no diário.
+"""Example: list meetings and read or post absences in the diary.
 
-ATENÇÃO: o lançamento real altera o portal. Use dry_run=True primeiro.
-Diários já publicados não aceitam edição (message da Secretaria).
+A real post changes the portal. dry_run=True is the default; keep it until
+you mean to write. A published diary cannot be edited (the office message).
 """
 import unoesc
 

@@ -1,9 +1,9 @@
 """
-Exportação de questionários Moodle ON para DOCX e PDF.
+Export Moodle ON quizzes to DOCX and PDF.
 
-Extrai questões do banco de questões (incluindo questionários com slots aleatórios),
-obtém enunciados, alternativas e gabarito via prévia do professor, e gera arquivos
-formatados para impressão ou revisão offline.
+Pulls questions from the question bank (including quizzes with random slots),
+reads stems, choices, and the answer key through the teacher preview, and
+writes files for printing or offline review.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def _slug(texto: str) -> str:
 
 
 def _html_to_text(node) -> str:
-    """Converte nó HTML em texto preservando quebras de parágrafo."""
+    """Turn an HTML node into text, keeping paragraph breaks."""
     if node is None:
         return ""
     partes: list[str] = []
@@ -76,7 +76,7 @@ def _html_to_text(node) -> str:
 
 
 def _extract_images(node, session: Session) -> list[dict]:
-    """Baixa imagens referenciadas no enunciado/alternativas."""
+    """Download images referenced in the stem or the choices."""
     imagens = []
     if node is None:
         return imagens
@@ -120,7 +120,7 @@ def _parse_preview_form(form) -> tuple[str, dict]:
 
 
 def _parse_question_element(que, session: Session) -> dict:
-    """Parseia um elemento .que do Moodle."""
+    """Parse one Moodle ``.que`` element."""
     qtext = que.select_one(".qtext")
     enunciado = _html_to_text(qtext)
     imagens = _extract_images(qtext, session)
@@ -197,7 +197,7 @@ def _form_hidden_data(form) -> dict[str, str]:
 
 
 def _apply_answer_key(dados: dict, gabarito: dict) -> None:
-    """Mescla gabarito do banco na questão extraída da tentativa."""
+    """Merge the bank answer key into a question taken from an attempt."""
     rc = gabarito.get("resposta_correta", "")
     if rc:
         dados["resposta_correta"] = rc
@@ -212,7 +212,7 @@ def _apply_answer_key(dados: dict, gabarito: dict) -> None:
 
 
 def _start_preview_attempt(session: Session, cmid: str):
-    """Inicia ou continua uma prévia do questionário como professor."""
+    """Start or continue a quiz preview as the teacher."""
     resp = session.get(f"{MOODLE_BASE}/mod/quiz/view.php", params={"id": cmid})
     form_start = _soup(resp.text).find("form", action=re.compile("startattempt"))
     if not form_start:
@@ -242,10 +242,10 @@ def extract_quiz_questions(
     include_answer_key: bool = True,
     max_questoes: int | None = None,
 ) -> list[dict]:
-    """Extrai as questões sorteadas em uma prévia do questionário (não do banco).
+    """Extract the questions drawn in a quiz preview (not the whole bank).
 
-    Inicia 'Ver prévia do questionário' como professor e percorre todas as
-    páginas da tentativa, coletando exatamente as questões que compõem o quiz.
+    Starts the teacher preview and walks every page of the attempt, collecting
+    exactly the questions that make up the quiz.
     """
     resp = _start_preview_attempt(session, cmid)
     attempt = _attempt_id(resp)
@@ -309,14 +309,15 @@ def list_category_questions(
     category_id: str | int | None = None,
     filter_param: str | None = None,
 ) -> list[dict]:
-    """Lista questões de uma categoria do banco de questões.
+    """List questions in one question-bank category.
 
     Args:
-        category_id:   ID da categoria (alternativa a filter_param).
-        filter_param:  parâmetro filter já codificado (copiado do link do Moodle).
+        category_id: category id (alternative to ``filter_param``).
+        filter_param: filter parameter already encoded (copied from a Moodle link).
 
     Returns:
-        list[dict]: [{id, nome, tipo}, ...]
+        list[dict]: ``[{id, nome, tipo}, ...]``. ``nome`` and ``tipo`` are the
+        labels Moodle shows in the bank.
     """
     if filter_param:
         filt = filter_param
@@ -359,7 +360,7 @@ def list_category_questions(
 
 
 def get_question(session: Session, course_id: str, question_id: str) -> dict:
-    """Obtém enunciado, alternativas e gabarito de uma questão via prévia do professor."""
+    """Load a question's stem, choices, and answer key through the teacher preview."""
     params = {
         "id": question_id,
         "restartversion": "0",
@@ -381,10 +382,11 @@ def get_question(session: Session, course_id: str, question_id: str) -> dict:
 
 
 def list_question_bank_categories(session: Session, course_id: str) -> list[dict]:
-    """Lista categorias do banco de questões de um curso Moodle.
+    """List question-bank categories for a Moodle course.
 
     Returns:
-        list[dict]: [{id, nome}, ...] — apenas categorias do curso (IDs altos).
+        list[dict]: ``[{id, nome}, ...]``, only categories that belong to the
+        course (high ids). ``nome`` is the category title Moodle shows.
     """
     resp = session.get(
         f"{MOODLE_BASE}/question/edit.php",
@@ -416,7 +418,7 @@ def extract_question_bank(
     categoria_ids: list[str] | None = None,
     include_answer_key: bool = True,
 ) -> dict:
-    """Extrai todas as questões do banco de questões de um curso."""
+    """Extract every question in a course's question bank."""
     categorias = list_question_bank_categories(session, course_id)
     if categoria_ids:
         ids_set = {str(i) for i in categoria_ids}
@@ -488,7 +490,7 @@ def export_question_bank(
     formats: tuple[str, ...] = ("docx", "pdf"),
     include_answer_key: bool = True,
 ) -> dict:
-    """Exporta banco de questões de um curso para DOCX/PDF."""
+    """Export a course question bank to DOCX and PDF."""
     print(f"Extraindo banco de questões (course_id={course_id})...")
     dados = extract_question_bank(
         session, course_id, title=title,
@@ -518,7 +520,7 @@ def export_discipline_question_bank(
     include_answer_key: bool = True,
     categoria_ids: list[str] | None = None,
 ) -> dict:
-    """Fluxo completo: discipline → banco de questões → exportação."""
+    """Full path: discipline, then its question bank, then the export files."""
     from .portal import find_discipline
 
     disc = find_discipline(session, discipline_query)
@@ -544,10 +546,10 @@ def export_discipline_question_bank(
 
 
 def analyze_quiz(session: Session, cmid: str) -> dict:
-    """Analisa a estrutura de um questionário (edit.php).
+    """Read a quiz's structure from ``edit.php``.
 
     Returns:
-        dict com {title, cmid, course_id, slots, categorias}
+        ``{title, cmid, course_id, slots, categorias}``.
     """
     resp = session.get(f"{MOODLE_BASE}/mod/quiz/edit.php", params={"cmid": cmid})
     soup = _soup(resp.text)
@@ -612,14 +614,14 @@ def extract_quiz(
     include_answer_key: bool = True,
     source: str = "quiz",
 ) -> dict:
-    """Extrai questões de um questionário Moodle.
+    """Extract the questions of a Moodle quiz.
 
     Args:
-        source: 'quiz' = questões sorteadas na prévia do questionário (padrão);
-               'banco' = todas as questões das categorias do banco (legado).
+        source: ``"quiz"`` (default) is the questions drawn in the preview.
+            ``"banco"`` is every question in the bank categories (legacy).
 
     Returns:
-        dict com metadados e lista de questões.
+        Metadata plus the question list.
     """
     info = analyze_quiz(session, cmid)
 
@@ -730,7 +732,7 @@ def _save_temp_image(img: dict) -> str | None:
 
 
 def export_quiz_docx(dados: dict, destination: str | None = None) -> str:
-    """Gera arquivo DOCX a partir dos dados extraídos."""
+    """Write a DOCX from the extracted quiz data."""
     from docx import Document
     from docx.shared import Inches, Pt
 
@@ -801,7 +803,7 @@ def export_quiz_docx(dados: dict, destination: str | None = None) -> str:
 
 
 def export_quiz_pdf(dados: dict, destination: str | None = None) -> str:
-    """Gera arquivo PDF a partir dos dados extraídos."""
+    """Write a PDF from the extracted quiz data."""
     from fpdf import FPDF
 
     if destination is None:
@@ -892,18 +894,19 @@ def export_quiz(
     include_answer_key: bool = True,
     source: str = "quiz",
 ) -> dict:
-    """Extrai questionário e exporta nos formats solicitados.
+    """Extract a quiz and export the requested formats.
 
     Args:
-        course_id: ID do curso no Moodle.
-        cmid:      ID da atividade quiz (campo activity_id de list_activities).
-        destination:   Caminho base sem extensão. None = ~/Downloads/<title>.
-        formats:  ('docx', 'pdf') ou subset.
-        include_answer_key: destaca respostas corretas e feedback.
-        source:            'quiz' (padrão) ou 'banco'.
+        course_id: Moodle course id.
+        cmid: quiz activity id (``activity_id`` from ``list_activities``).
+        destination: base path without an extension. None writes
+            ``~/Downloads/<title>``.
+        formats: ``("docx", "pdf")`` or a subset.
+        include_answer_key: highlight correct answers and feedback.
+        source: ``"quiz"`` (default) or ``"banco"``.
 
     Returns:
-        dict com {dados, docx, pdf} conforme formats gerados.
+        ``{dados, docx, pdf}`` for the formats that were written.
     """
     print(f"Extraindo questionário (cmid={cmid})...")
     dados = extract_quiz(
@@ -938,17 +941,17 @@ def export_discipline_quiz(
     open_course_fn=None,
     find_discipline_fn=None,
 ) -> dict:
-    """Fluxo completo: discipline → seção → atividade quiz → exportação.
+    """Full path: discipline, section, quiz activity, then the export files.
 
     Args:
-        discipline_query: ex. '10276/EAD54-12' ou 'Banco de Dados'.
-        section_query:      ex. 'Semana 7'.
-        activity_query:  ex. 'Prova Objetiva'.
-        open_course_fn:   injetável para testes (default: moodle.open_course).
-        find_discipline_fn: injetável para testes.
+        discipline_query: for example ``"10276/EAD54-12"`` or ``"Banco de Dados"``.
+        section_query: for example ``"Semana 7"``.
+        activity_query: for example ``"Prova Objetiva"``.
+        open_course_fn: injectable for tests (default ``moodle.open_course``).
+        find_discipline_fn: injectable for tests.
 
     Returns:
-        dict com paths gerados e metadados.
+        Generated paths plus metadata.
     """
     if open_course_fn is None:
         from . import moodle as moodle_mod

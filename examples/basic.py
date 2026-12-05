@@ -1,5 +1,5 @@
 """
-Exemplo: navegação básica pelo portal e Moodle.
+Example: basic navigation of the portal and Moodle.
 """
 import unoesc
 

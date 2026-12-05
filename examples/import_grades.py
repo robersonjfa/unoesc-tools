@@ -1,13 +1,13 @@
 """
-Exemplo: importar notas do Moodle para o diário do Portal UNOESC.
+Example: import Moodle grades into the UNOESC portal diary.
 
-Fluxo:
-  1. Abre sessão no portal + Moodle
-  2. Exporta notas da atividade do Moodle no formato CSV do Portal
-  3. Tenta importar via CSV (endpoint multipart)
-  4. Se o CSV falhar (problema com Java multipart), lança nota a nota via saveNota
+Flow:
+  1. Open a session on the portal and Moodle.
+  2. Export the activity grades as the portal CSV.
+  3. Try the CSV import (multipart endpoint).
+  4. If the CSV fails (old Java multipart), post each grade with saveNota.
 
-Parâmetros configuráveis abaixo — ajuste para a sua discipline.
+Adjust the settings below for your discipline.
 """
 import unoesc
 
